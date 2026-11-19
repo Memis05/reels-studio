@@ -1,0 +1,13 @@
+.venv*/
+.workers/
+node_modules/
+dist/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.storage/
+output/
+.playwright-cli/
+.test-*/
+*.log
+
