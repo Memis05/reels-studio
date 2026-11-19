@@ -1,3 +1,9 @@
 from .api import app, mount_web
+from . import jobs, speech, subtitles
+app.include_router(jobs.router)
+app.include_router(speech.router)
+app.include_router(subtitles.router)
+app.state.startup_tasks.append(jobs.start)
+app.state.shutdown_tasks.append(jobs.stop)
 mount_web()
 

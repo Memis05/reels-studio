@@ -5,11 +5,11 @@
 | 1 | Pokrenuti aplikaciju lokalno na Windows 11. | Potvrđeno | scripts/start-windows.ps1, studio/main.py · Windows build 26300, GET / HTTP 200 |
 | 2 | Kreirati projekat. | Potvrđeno | studio/api.py · test_roundtrip |
 | 3 | Učitati video od približno jednog sata. | Potvrđeno | studio/media.py · test_hour_import, FFprobe 3600 s |
-| 4 | Odabrati bosanski jezik. | Čeka | — |
-| 5 | Testirati dostupne Whisper profile na kratkom segmentu. | Čeka | — |
-| 6 | Odabrati model za kompletnu transkripciju. | Čeka | — |
-| 7 | Dobiti i preuzeti SRT. | Čeka | — |
-| 8 | Pregledati i ispraviti titlove. | Čeka | — |
+| 4 | Odabrati bosanski jezik. | Potvrđeno | speech.py, speech.tsx · test_options |
+| 5 | Testirati dostupne Whisper profile na kratkom segmentu. | Čeka model | speech.py, inference.py · test_real_installed_models preskočen |
+| 6 | Odabrati model za kompletnu transkripciju. | Potvrđeno | speech.tsx, speech.py · test_options sprema i ponovno čita svaki profil |
+| 7 | Dobiti i preuzeti SRT. | Djelimično | subtitles.py · test_srt potvrđuje izvoz; SRT iz stvarnog govora čeka model |
+| 8 | Pregledati i ispraviti titlove. | Potvrđeno | speech.tsx, subtitles.py · test_srt uvoz, izmjena i ponovno preuzimanje |
 | 9 | Poslati SRT Codex CLI-ju na analizu uz vlastitu ChatGPT prijavu i pristanak. | Čeka | — |
 | 10 | Dobiti stvarne prijedloge Reels isječaka sa naslovima i tačnim vremenskim oznakama. | Čeka | — |
 | 11 | Pregledati predložene isječke. | Čeka | — |
