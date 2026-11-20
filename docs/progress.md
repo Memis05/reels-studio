@@ -53,3 +53,9 @@ Svi zadaci za prihvatanje MVP-a su zatvoreni. Dostupnost težina odredila je obi
 | 6 | 2fafc51 | Stvarna Codex analiza, provjereni citati i kompletan izvoz uz ograničeni pristanak |
 
 Za ponovno pokretanje koristite `Reels Studio AI.cmd` ili `scripts/start-windows.ps1`. Aplikacija prepoznaje aktivnu instancu i ponovo otvara postojeću biblioteku.
+
+## Caption Studio · redizajn editora titlova
+
+Novi modul **Caption Studio** (`apps/web/src/studio.tsx`, `studio.css`) objedinjuje titlovanje u jedan ekran po uzoru na Speakzy/CaptivAI: lista titlova s riječima kao čipovima (dvoklik mijenja riječ uz zadržano vrijeme), video preview sa živim karaoke titlom koji se može povući mišem, „Tačan render“ preko istog rasterizatora kao MP4, timeline s rulerom, playheadom, blokovima titlova (pomjeranje i promjena trajanja), filmstripom i waveformom, te Split/Spoji/Dodaj/Obriši, undo/redo, zoom i prečice (Space, S, Delete, strelice, Ctrl+Z). Panel **Stil** nudi pet predložaka (CaptionForge karaoke s Blinker fontom i highlightom #128c7d iz `captionForge.py`), font, boje, obrub, sjenu, poziciju, format (Original, 9:16, 1:1, 4:5, 16:9) i način popune. Panel **Whisper** pokreće lokalnu transkripciju i preformatira titlove na N riječi; panel **Render** pravi finalni MP4 i SRT. Izmjene se automatski spremaju.
+
+Backend `studio/timeline.py` dodaje keširani waveform, filmstrip i posluživanje Blinker fonta. Provjere: backend 28 testova (26 prošlo, 2 preskočena zbog pristanka), frontend build, `windows-smoke.mjs` i novi `studio-smoke.mjs` (izmjena riječi i spremanje, split/undo, predložak, 9:16 MP4 1080×1920 od 8 s) prošli u Chromeu.

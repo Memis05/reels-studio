@@ -5,12 +5,12 @@
     'Segoe UI',
     sans-serif;
   color: #e9edf2;
-  background: #101116;
+  background: #0e0f13;
   color-scheme: dark;
   --panel: #191c23;
   --line: #343946;
   --muted: #aeb6c5;
-  --accent: #ff8795;
+  --accent: #a78bfa;
 }
 * {
   box-sizing: border-box;
@@ -51,8 +51,8 @@ button svg {
 }
 button.primary,
 .primary {
-  background: #f47b8b;
-  color: #231218;
+  background: #8b5cf6;
+  color: #ffffff;
   border-color: transparent;
   font-weight: 650;
 }
@@ -61,7 +61,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 a:focus-visible {
-  outline: 2px solid #ffc3ca;
+  outline: 2px solid #c4b5fd;
   outline-offset: 2px;
 }
 .shell {
@@ -103,8 +103,8 @@ nav button {
   justify-content: flex-start;
 }
 nav button[aria-current] {
-  background: #32232b;
-  color: #ffb5bf;
+  background: #8b5cf6;
+  color: #ffffff;
 }
 .local {
   margin-top: auto;
@@ -183,7 +183,7 @@ small,
 }
 .frame {
   padding: 20px;
-  background: #33242b;
+  background: #241f36;
   border-radius: 15px;
 }
 .empty p,
@@ -225,10 +225,10 @@ small,
   background: #090a0d;
 }
 .notice {
-  background: #302731;
+  background: #241f36;
   padding: 10px 16px;
   margin-bottom: 16px;
-  border: 1px solid #704350;
+  border: 1px solid #4c3d7a;
   border-radius: 8px;
   display: flex;
   justify-content: space-between;
@@ -281,10 +281,28 @@ pre {
   overflow-wrap: anywhere;
 }
 a {
-  color: #ffb5bf;
+  color: #c4b5fd;
 }
 progress {
-  accent-color: #ef8290;
+  accent-color: #8b5cf6;
+}
+.shell.studio {
+  grid-template-columns: 76px minmax(0, 1fr);
+}
+.shell.studio aside {
+  padding: 18px 8px;
+}
+.shell.studio .brand span,
+.shell.studio .local {
+  display: none;
+}
+.shell.studio nav button {
+  font-size: 0;
+  justify-content: center;
+  padding: 10px;
+}
+.shell.studio main {
+  padding: 16px 18px;
 }
 @media (max-width: 780px) {
   .shell {

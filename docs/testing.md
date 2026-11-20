@@ -52,3 +52,7 @@ try {
 ```
 
 Testovi rade u privremenoj biblioteci. Kada nedostaje model, pristanak ili prijava, odgovarajući test prikazuje razlog preskakanja. Dokazi po pojedinačnim kriterijima nalaze se u [matrici prihvatanja](acceptance-matrix.md).
+
+### Caption Studio
+
+`node apps/web/tests/studio-smoke.mjs` pokreće studio u privremenoj bazi sa sintetičkim videom i provjerava listu titlova, karaoke preview, izmjenu riječi s automatskim spremanjem, split i undo, predložak stila, format 9:16 i finalni MP4. Varijabla `STUDIO_SHOTS` čuva screenshotove u zadanom folderu.

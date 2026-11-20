@@ -27,6 +27,7 @@ import {
   Upload,
   Trash2,
   MonitorPlay,
+  Captions,
 } from 'lucide-react'
 import { api, useAction, root, source, clock } from './api'
 import { Workspace } from './workspace'
@@ -34,6 +35,7 @@ import './style.css'
 
 const pages = [
   ['Projekti', Folder],
+  ['Caption Studio', Captions],
   ['Transkripcija', AudioLines],
   ['AI prijedlozi', Sparkles],
   ['Video editor', SlidersHorizontal],
@@ -65,7 +67,9 @@ function App() {
   })
   const p = detail.data,
     act = useAction(report)
+  const pendingTab = React.useRef('')
   function open(id: string, tab = 'Projekti') {
+    pendingTab.current = tab
     location.hash = id
     setPid(id)
     go(tab)
@@ -74,7 +78,8 @@ function App() {
   React.useEffect(() => {
     const f = () => {
       setPid(location.hash.slice(1))
-      go('Projekti')
+      go(pendingTab.current || 'Projekti')
+      pendingTab.current = ''
     }
     window.addEventListener('hashchange', f)
     return () => window.removeEventListener('hashchange', f)
@@ -95,7 +100,7 @@ function App() {
     setBusy(false)
   }
   return (
-    <div className="shell">
+    <div className={'shell' + (page === 'Caption Studio' ? ' studio' : '')}>
       <aside>
         <div className="brand">
           <Clapperboard />
@@ -126,6 +131,7 @@ function App() {
         </div>
       </aside>
       <main>
+        {page !== 'Caption Studio' && (
         <header>
           <div>
             <small>{pid && p ? p.name : 'Radni prostor'}</small>
@@ -141,6 +147,7 @@ function App() {
             </Button>
           )}
         </header>
+        )}
         {notice && (
           <div role="status" className="notice">
             {notice}
@@ -192,7 +199,7 @@ function App() {
               <div className="cards">
                 {list.data.map((v) => (
                   <article className="card" key={v.id}>
-                    <button className="project" onClick={() => open(v.id)}>
+                    <button className="project" onClick={() => open(v.id, v.media ? 'Caption Studio' : 'Projekti')}>
                       {v.media ? (
                         <img src={source(v) + '?thumbnail=true'} />
                       ) : (
@@ -272,6 +279,9 @@ function App() {
                   {p.media.height} · {p.media.fps.toFixed(2)} fps ·{' '}
                   {[p.media.video, p.media.audio].filter(Boolean).join(' / ')}
                 </p>
+                <button className="primary" onClick={() => go('Caption Studio')}>
+                  <Captions /> Otvori Caption Studio
+                </button>{' '}
                 <button onClick={() => go('Transkripcija')}>
                   <AudioLines /> Otvori transkripciju
                 </button>{' '}
