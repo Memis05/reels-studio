@@ -23,6 +23,10 @@ def test_schema_grounding_dedupe():
         jsonschema.validate({"candidates": [{"id": "x"}]}, a.SCHEMA)
     valid = a.normalize(c, rows, 610, 2, 6)
     assert valid["duration"] == 3
+    multiline = a.normalize(
+        {**c, "quote": "Tačan citat.\nTačan citat."}, rows, 610, 2, 6
+    )
+    assert multiline["quote"] == "Tačan citat. Tačan citat."
     for changes in [
         dict(end=5000),
         dict(source_segment_ids=[2, 4]),

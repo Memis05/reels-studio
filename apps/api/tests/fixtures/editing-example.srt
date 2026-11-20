@@ -1,0 +1,11 @@
+1
+00:00:00,000 --> 00:00:02,000
+Kako provjeriti montažu prije objave?
+
+2
+00:00:02,000 --> 00:00:04,000
+Prvo renderuj kratki pregled i poslušaj zvuk.
+
+3
+00:00:04,000 --> 00:00:07,000
+Zatim provjeri čitljivost titlova i sačuvaj finalni video.

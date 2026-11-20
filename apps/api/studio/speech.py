@@ -250,6 +250,17 @@ def measure(reference, text):
     return dict(wer=distance(a.split(), b.split()), cer=distance(a, b)) if a else {}
 
 
+def inference_rss(process):
+    # A Windows virtual environment may launch the real interpreter as a child.
+    total = 0
+    for member in [process, *process.children(recursive=True)]:
+        try:
+            total += member.memory_info().rss
+        except psutil.NoSuchProcess:
+            continue
+    return total
+
+
 def perform(jid, pid, kind, args):
     profile = args["profile"]
     _, engine, size = PROFILES[profile]
@@ -342,7 +353,7 @@ def perform(jid, pid, kind, args):
                 previous_progress = 0.0
                 while proc.poll() is None:
                     try:
-                        peak = max(peak, psutil.Process(proc.pid).memory_info().rss)
+                        peak = max(peak, inference_rss(psutil.Process(proc.pid)))
                     except psutil.NoSuchProcess:
                         pass
                     if progress_file.exists():

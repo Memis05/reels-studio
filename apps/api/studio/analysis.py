@@ -46,6 +46,9 @@ VERIFY = schema("supported", {"type": "integer"})
 
 
 def executable():
+    native = shutil.which("codex.exe" if os.name == "nt" else "codex")
+    if native:
+        return native
     if os.name == "nt":
         npm = (
             Path(os.environ.get("APPDATA", ""))
@@ -59,8 +62,7 @@ def executable():
         )
         if found:
             return str(found)
-        return shutil.which("codex.exe")
-    return shutil.which("codex")
+    return None
 
 
 class CodexAnalysisService:
@@ -99,6 +101,11 @@ class CodexAnalysisService:
             command = [
                 executable(),
                 "exec",
+                *(
+                    ["--model", os.environ["REELS_CODEX_MODEL"]]
+                    if os.environ.get("REELS_CODEX_MODEL")
+                    else []
+                ),
                 "--ignore-user-config",
                 "--ignore-rules",
                 "--ephemeral",
@@ -164,6 +171,10 @@ class CodexAnalysisService:
             )
             if result.returncode:
                 lower = result.stderr.lower()
+                if "model_not_found" in lower:
+                    raise ValueError(
+                        "Model odabran u Codex CLI-ju nije dostupan ovoj prijavi. Ažurirajte CLI ili izaberite dostupan model kroz REELS_CODEX_MODEL."
+                    )
                 if any(
                     x in lower for x in ["usage limit", "rate limit", "quota", "429"]
                 ):
@@ -264,6 +275,7 @@ def normalize(candidate, rows, duration, minimum, maximum):
         return None
     return {
         **candidate,
+        "quote": quote,
         "id": hashlib.sha256(db.pack([a, b]).encode()).hexdigest()[:24],
         "start": a,
         "end": b,

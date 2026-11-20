@@ -17,6 +17,11 @@ from studio import media
 
 
 @pytest.fixture
+def editing_srt():
+    return (Path(__file__).parent / "fixtures/editing-example.srt").read_text("utf-8")
+
+
+@pytest.fixture
 def client():
     with TestClient(app, base_url="http://127.0.0.1") as client:
         client.headers["x-studio-token"] = client.get("/api/session").json()["token"]
