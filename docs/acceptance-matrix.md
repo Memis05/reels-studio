@@ -1,6 +1,6 @@
 # Matrica prihvatanja
 
-**Potvrđeno 19 od 21 (90,5%).** Otvoreni su 9 i 10. Backend moduli u tabeli nalaze se u `apps/api/studio`, komponente u `apps/web/src`, a imenovani pytest testovi u `apps/api/tests`. Browser provjera je u `apps/web/tests/windows-smoke.mjs`. Evidencija testnih scenarija i uslova je u [testing.md](testing.md).
+**Potvrđeno 21 od 21 (100%).** Završna provjera na Windowsu povezuje stvarni lokalni Medium, odobreni SRT, službeni Codex CLI i finalni FFmpeg export. Backend moduli u tabeli nalaze se u `apps/api/studio`, komponente u `apps/web/src`, a imenovani pytest testovi u `apps/api/tests`. Browser provjera je u `apps/web/tests/windows-smoke.mjs`. Evidencija testnih scenarija i uslova je u [testing.md](testing.md).
 
 | # | Kriterij | Status | Implementacija i dokaz |
 |---|---|---|---|
@@ -12,8 +12,8 @@
 | 6 | Odabrati model za kompletnu transkripciju. | Potvrđeno | speech.tsx, speech.py · test_options sprema i ponovno čita svaki profil |
 | 7 | Dobiti i preuzeti SRT. | Potvrđeno | speech.py, subtitles.py · test_real_installed_models preuzeo je stvarni SRT sa dva segmenta govora, od 0,000 do 6,640 s. |
 | 8 | Pregledati i ispraviti titlove. | Potvrđeno | speech.tsx, subtitles.py · test_srt uvoz, izmjena i ponovno preuzimanje |
-| 9 | Poslati SRT Codex CLI-ju na analizu uz vlastitu ChatGPT prijavu i pristanak. | U provjeri | analysis.py · odobreno slanje fiksnog testnog SRT-a putem postojeće ChatGPT prijave |
-| 10 | Dobiti stvarne prijedloge Reels isječaka sa naslovima i tačnim vremenskim oznakama. | Čeka live analizu | analysis.py · test_schema_grounding_dedupe provjerava shemu, kontekst i granice |
+| 9 | Poslati SRT Codex CLI-ju na analizu uz vlastitu ChatGPT prijavu i pristanak. | Potvrđeno | analysis.py · test_live_codex uspješno je analizirao tri odobrena bosanska titla kroz Codex CLI 0.169.1 uz postojeću ChatGPT prijavu. test_full_workflow provjerava sadržaj SRT-a prije slanja. |
+| 10 | Dobiti stvarne prijedloge Reels isječaka sa naslovima i tačnim vremenskim oznakama. | Potvrđeno | analysis.py · test_live_codex provjerio je stvarni naslov, doslovan citat, izvorne segmente i vremena. test_full_workflow odabrao je prijedlog „Kako provjeriti montažu prije objave” (0,000–7,000 s) i izvezao ga. |
 | 11 | Pregledati predložene isječke. | Potvrđeno | analysis.tsx · windows-smoke.mjs pretražuje i reproducira testne prijedloge |
 | 12 | Odabrati jedan ili više isječaka. | Potvrđeno | clips.py, analysis.tsx · test_select_suggestions bira dva prijedloga u istoj transakciji |
 | 13 | Ručno prilagoditi početak i kraj. | Potvrđeno | editor.tsx, editor.py · test_edit_reopen_overlay mijenja obje granice |

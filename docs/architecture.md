@@ -17,7 +17,7 @@ Faster-Whisper, WhisperX i originalni Whisper rade u odvojenim interpreterima. F
 
 Baza čuva originalni rezultat svakog ASR posla i uređenu verziju. Izvedeni SRT, VTT, segmenti i raspoložive riječi čuvaju se u sadržajno adresiranom direktoriju. Izmjena titlova uklanja zastarjele prijedloge. Render uzima vlastiti snapshot titlova i stila.
 
-CodexAnalysisService provjerava službeni status prijave i prosljeđuje vremenski označen tekst kroz stdin. Svaki poziv ima vlastiti privremeni radni direktorij, ograničenja alata, read-only sandbox, timeout i JSON Schema. Radnik analizira preklapajuće vremenske cjeline. Provjerava uzastopnost ID-jeva, granice, doslovan citat, trajanje i subjektivnu ocjenu. Poseban prolaz provjerava odgovaraju li naslov i opis govoru. Semantička provjera je procjena modela. Korisnik odlučuje koje kandidate dodati u montažu.
+Na Windowsu studio prvo traži codex.exe na PATH-u, a zatim izvršnu datoteku službenog npm paketa. CodexAnalysisService provjerava službeni status prijave i prosljeđuje vremenski označen tekst kroz stdin. Svaki poziv ima vlastiti privremeni radni direktorij, ograničenja alata, read-only sandbox, timeout i JSON Schema. Radnik analizira preklapajuće vremenske cjeline. Provjerava uzastopnost ID-jeva, granice, doslovan citat, trajanje i subjektivnu ocjenu. Poseban prolaz provjerava odgovaraju li naslov i opis govoru. Semantička provjera je procjena modela. Korisnik odlučuje koje kandidate dodati u montažu.
 
 ## Koordinate i render
 

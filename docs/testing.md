@@ -26,22 +26,29 @@ Za browser test potreban je lokalni Chrome ili Edge. Možete postaviti `REELS_BR
 
 ## Evidencija zadnjeg izvršenja
 
-Na Windowsu 11 26H2 prošli su instalacijska skripta, produkcijski build, 23 pytest testa, dvije rezolucije u Chrome smoke provjeri i veliki HTTP prijenos. Tri uvjetna AI testa su preskočena. Sva četiri Python okruženja prolaze `pip check`. Jedino preostalo upozorenje u pytest izlazu odnosi se na buduću izmjenu Starlette testnog klijenta. Ponovno pokretanje launchera je prepoznalo aktivnu instancu.
+Na Windowsu 11 26H2 konačni pytest paket završio je sa **26 prolaza, 0 preskakanja i jednim upozorenjem** za Starlette testni klijent (125,84 s). Produkcijski frontend build, Ruff i Chrome provjera editora na dvije rezolucije također su prošli. Ranije su provjereni instalacijska skripta, veliki loopback prijenos i `pip check` u sva četiri Python okruženja.
+
+U zasebnom mjerenju istog paketa Faster-Whisper Medium na CPU-u obradio je govorni uzorak za 9,7 s uz procijenjeni vršni RSS od 1.510,5 MiB za stablo procesa. SRT iz ove provjere sadrži dva segmenta od 0,000 do 6,640 s. Posebni test pune montaže koristio je tri izgovorene rečenice, uredio njihov SRT u odobreni bosanski prijevod i renderovao stvarni prijedlog iz Codexa. FFprobe je očitao H.264, yuv420p, AAC, 1080×1920 i 7,000 s. Ova dva testna uzorka služe različitim provjerama.
+
+Lokalni izlazi ovog izvršenja nalaze se u `output/verification`. U direktoriju su finalni `testni-reels.mp4` (1.944.128 bajtova), prevedeni `testni-reels.srt`, originalni transkript `whisper-medium.srt` i zapis regresije `pytest-windows.txt`. SHA-256 sačuvanog videa je `4e77aa4f13c405c9a30339bf3ad33a5811c0e315481ebfea8a8ea8ba474620dd`. Naslov prijedloga može se razlikovati između stvarnih Codex poziva.
 
 ## Stvarni AI testovi
 
 **test_real_installed_models** otkriva profile sa lokalnim težinama i funkcionalnim interpreterom. Na Windowsu generiše engleski govorni uzorak pomoću System.Speech, pokreće poređenje svih dostupnih profila i kompletnu transkripciju jednim profilom. Traži prepoznatljiv sadržaj u preuzetom SRT-u. Test koristi modele iz korisničkog storagea ili cachea; može se zadati dodatna biblioteka kroz `REELS_MODEL_LIBRARY`.
 
-**test_live_codex** ima vlastiti neprivatni, unaprijed poznati bosanski testni tekst o montaži. Za njegovo slanje potrebni su izričito odobrenje i službena ChatGPT prijava. Nakon odobrenja pokrenite samo taj test s varijablom ograničenom na trenutni proces. Test zahtijeva barem jedan stvaran, validan prijedlog.
+**test_live_codex** šalje sadržaj iz `apps/api/tests/fixtures/editing-example.srt` kada korisnik izričito odobri taj tekst i postoji ChatGPT prijava. Uspjeh zahtijeva barem jedan stvaran prijedlog sa naslovom, doslovnim citatom, odgovarajućim vremenima i izvornim segmentima.
+
+**test_full_workflow** kreira izdvojen projekat i lokalnim ASR-om transkribuje zvuk kratkog videa. U režimu odobrenog fiksnog SRT-a test uređuje tri transkribovane rečenice u pregledani bosanski prijevod. Prije poziva Codexa poredi sadržaj SRT-a iz aplikacije sa odobrenim tekstom. Potom bira stvarni prijedlog, dodaje logo, naslov i titlove te provjerava tokove i trajanje pregleda i finalnog MP4-a. Opcionalni režim za slanje neposredno transkribovanog testnog glasa traži zasebno odobrenje kroz `REELS_TEST_FULL_CONSENT=send-transcribed-test-voice`.
+
+Za ponavljanje cijele provjere sa dostupnim lokalnim modelom i odobrenjem za fiksni primjer pokrenite:
 
 ```powershell
 $env:PYTHONPATH = (Resolve-Path apps/api)
+$env:PYTHONUTF8 = '1'
 $env:REELS_TEST_CODEX_CONSENT = 'send-fixed-editing-example'
 try {
-    .\.venv\Scripts\python.exe -m pytest apps/api/tests/test_live_codex.py -v -ra
+    .\.venv\Scripts\python.exe -m pytest apps/api/tests -q -s -ra
 } finally { Remove-Item Env:REELS_TEST_CODEX_CONSENT }
 ```
 
-**test_full_workflow** obuhvata jedan kontinualan prolaz od lokalno generisanog testnog govora kroz stvarni ASR, uređivanje stvarnog SRT-a, Codex, validaciju i odabir prijedloga te dodavanje loga i teksta, preview i finalni MP4. Za ovaj test korisnik mora posebno odobriti slanje transkribovanog testnog glasa postavljanjem `REELS_TEST_FULL_CONSENT=send-transcribed-test-voice` za taj poziv. Nijedan od ovih testova ne bira privatni projekat. Kada nedostaje preduslov, pytest prijavljuje SKIPPED.
-
-Izvršeni rezultati i preostali kriteriji navedeni su u [matrici prihvatanja](acceptance-matrix.md) i [dnevniku faza](progress.md).
+Testovi rade u privremenoj biblioteci. Kada nedostaje model, pristanak ili prijava, odgovarajući test prikazuje razlog preskakanja. Dokazi po pojedinačnim kriterijima nalaze se u [matrici prihvatanja](acceptance-matrix.md).

@@ -34,13 +34,13 @@ Faster pokreće Medium i Large-v3 preko CTranslate2. WhisperX koristi vlastito o
 
 Otvorite **Postavke** i kliknite **Preuzmi model** uz odgovarajući profil. Studio prikazuje procjenu prostora i traži potvrdu. Veličina preuzimanja i slobodan prostor potreban za privremene datoteke mogu se razlikovati. Studio prepoznaje i lokalne Hugging Face snapshotove za Systran/faster-whisper te originalni large-v3.pt iz Whisper cachea. Uklanjanje kroz studio dostupno je za težine kojima studio upravlja.
 
-Za CUDA je potrebna kombinacija NVIDIA drajvera, biblioteka i enginea kompatibilna sa instaliranom verzijom. Ako odabrani GPU nije dostupan, izaberite CPU ili Automatski. Procjena memorije u poređenju mjeri vršni RSS inference procesa. Za WER/CER unesite ili učitajte referentni tekst.
+Za CUDA je potrebna kombinacija NVIDIA drajvera, biblioteka i enginea kompatibilna sa instaliranom verzijom. Ako odabrani GPU nije dostupan, izaberite CPU ili Automatski. Procjena memorije u poređenju mjeri vršni zbir RSS-a inference procesa i njegovih potomaka, uključujući interpreter koji Windows virtualno okruženje pokrene kao podproces. Za WER/CER unesite ili učitajte referentni tekst.
 
 Za WhisperX poravnanje možete postaviti lokalni transformers aligner odgovarajućeg jezika u `models/alignment/bs` ili drugi ISO jezički direktorij unutar storagea. Instalirani podrazumijevani aligneri za podržane jezike mogu se koristiti iz lokalnog cachea. Bez dostupnog alignera transkript zadržava osnovna vremena. Za opcionalno razlikovanje govornika postavite lokalni pyannote pipeline i njegove resurse u `models/diarization`, sa `config.yaml`. Postavke moraju upućivati na lokalne težine. Uključite opciju govornika na WhisperX profilu. U zaključanom lokalnom inferenceu dodatni mrežni resursi neće biti preuzeti.
 
 ## Codex CLI
 
-Instalirajte službeni Codex CLI koji podržava `exec --ignore-user-config --ephemeral --output-schema`. Pokrenite `codex login` i odaberite ChatGPT prijavu. Provjerite je s `codex login status`. U **AI prijedlozi** odaberite raspon trajanja, pročitajte obavijest, označite pristanak i pokrenite analizu. OpenAI dobija tekst, oznake segmenata i vremena. Studio koristi odgovor CLI-ja za stanje prijave i greške.
+Instalirajte službeni Codex CLI koji podržava `exec --ignore-user-config --ephemeral --output-schema`. Pokrenite `codex login` i odaberite ChatGPT prijavu. Provjerite je s `codex login status`. U **AI prijedlozi** odaberite raspon trajanja, pročitajte obavijest, označite pristanak i pokrenite analizu. OpenAI dobija tekst, oznake segmenata i vremena. Studio koristi odgovor CLI-ja za stanje prijave i greške. Na Windowsu prednost ima codex.exe sa PATH-a. Ako servis odbije podrazumijevani model, ažurirajte CLI ili prije pokretanja studija postavite REELS_CODEX_MODEL na model dostupan vašoj prijavi. Završni test prošao je s CLI-jem 0.169.1 i njegovim podrazumijevanim modelom.
 
 ## Rad nakon prekida
 

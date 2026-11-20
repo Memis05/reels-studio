@@ -1,6 +1,6 @@
 # Napredak
 
-**20. novembar 2026. · Faza 6 · 19/21 (90,5%) potvrđeno.** Medium je dostupan kroz lokalni studio. U toku je završna provjera fiksnog odobrenog SRT-a kroz Codex i FFmpeg.
+**20. novembar 2026. · Faza 6 završena · 21/21 (100%) potvrđeno.** Lokalna Windows aplikacija je pokrenuta. Svaki kriterij ima dokaz u [matrici prihvatanja](acceptance-matrix.md).
 
 ### Početno stanje
 
@@ -31,9 +31,15 @@ Početno stanje ed59e8a. Postoje dva zasebna komandna alata i korisni font, logo
 
 Nakon korisničkog odobrenja posao `ca361305-14ba-4250-b652-230b53e35d98` preuzeo je Faster-Whisper Medium. Test `test_real_installed_models` prošao je poređenje i kompletnu transkripciju na CPU-u. Preuzeti SRT sadržavao je „Keep the original video” (0,000–1,720 s) i sljedeću rečenicu o projektu, titlovima i provjeri zvuka (1,720–6,640 s). Kriteriji 5 i 7 su potvrđeni. Korisnik je odobrio samo fiksni testni SRT o montaži. Prethodni commit 00bbdc1.
 
-## HANDOFF ZA NAREDNU SESIJU (prethodna sesija)
+## Faza 6 · Završna analiza i izvoz
 
-Posljednji provjereni implementacijski commit je **03ba5b2**. Slijedi dokumentacijski commit koji zaključuje ovu evidenciju. Za tačan trenutni HEAD pokreni `git log -1 --oneline`. Implementacija po fazama:
+Faster-Whisper Medium prepoznao je stvarni zvuk lokalno generisanog engleskog govora. U istom testnom projektu titlovi su uređeni u unaprijed odobreni bosanski prijevod. Test poredi sadržaj prije slanja. Codex CLI 0.169.1 preko postojeće ChatGPT prijave vratio je prijedlog „Kako provjeriti montažu prije objave”, od 0,000 do 7,000 s. Izabrani isječak sa logom, naslovom i titlovima proizveo je pregled od 5 s i finalni MP4 od 7 s. FFprobe je potvrdio 1080×1920, H.264, yuv420p i AAC.
+
+Ažurirani su `analysis.py` (odabir instaliranog CLI-ja, poruka o nedostupnom modelu i provjera citata preko više titlova) i `speech.py` (mjerenje memorije procesa i potomaka). Kod i testovi su u commitu **2fafc51**. Ponovljeni paket imao je **26 prolaza, 0 preskakanja**, uz jedno upozorenje Starlette testnog klijenta. Chrome provjera, frontend build i Ruff su prošli. Poslije restarta aktivni studio vratio je HTTP 200, prepoznao model od 1.530.576.930 bajtova i potvrdio prijavu. Broj postojećih projekata prije i poslije restarta bio je isti.
+
+Svi zadaci za prihvatanje MVP-a su zatvoreni. Dostupnost težina odredila je obim provjere modela. Stvarni inference provjeren je za Medium na CPU-u. Tri Large-v3 profila zahtijevaju dodatne težine, a CUDA provjera zahtijeva podržani uređaj. Kvalitet prepoznavanja bosanskog govora na autentičnom predavanju ostaje neizmjeren. Ponovljive provjere i lokacija finalnog isječka navedene su u [dokumentaciji testiranja](testing.md).
+
+## Commitovi po fazama
 
 | Faza | Commit | Rezultat |
 |---|---|---|
@@ -43,12 +49,7 @@ Posljednji provjereni implementacijski commit je **03ba5b2**. Slijedi dokumentac
 | 4 | 9a0ac49 | Vizuelna montaža i zajednički rasterizator |
 | 5 | 1c504cb | FFmpeg, batch, preview i finalni MP4 |
 | 6 | d03ee4d, 03ba5b2 | Windows browser workflow, veliki import, oporavak i instalacija |
+| 6 | 00bbdc1, af2ddb0 | Evidencija tada otvorenih AI testova, potom potvrđena lokalna transkripcija i preuzimanje SRT-a |
+| 6 | 2fafc51 | Stvarna Codex analiza, provjereni citati i kompletan izvoz uz ograničeni pristanak |
 
-**Otvoreni kriteriji i konkretni zadaci**
-
-1. **5 i 7.** Sva tri enginea su instalirana u `.workers`, a sva četiri profila su bez Whisper težina. Nije pokrenuto preuzimanje velikog modela. Kada korisnik inicira preuzimanje, u Postavkama odabrati Faster-Whisper Medium, pričekati završetak i provjeriti dostupnost. Izvršiti `test_real_installed_models` iz `apps/api/tests/test_speech.py`. Potrebni su stvarni segmenti iz govornog uzorka, rezultat poređenja i preuzet, neprazan SRT sa prepoznatljivim sadržajem. Ako drugi profili postanu dostupni, uključiti ih u poređenje.
-2. **9 i 10.** Codex CLI 0.142.5 je prijavljen putem ChatGPT-a. Pristanak za slanje fiksnog testnog SRT-a nije zaprimljen tokom ove sesije. Nakon izričitog odobrenja pokrenuti samo odgovarajući live test iz `docs/testing.md`. Provjeriti završni status, izvornu cjeline, naslov, vremenske granice i doslovni citat svakog prijedloga. Ako servis prijavi limit ili praznu listu, evidentirati stvarni ishod.
-3. **Puni smoke iz poglavlja 24.** Kada postoje model i dozvola za slanje transkribovanog fiksnog testnog glasa, pokrenuti `test_full_workflow.py` prema `docs/testing.md`. Ovaj test povezuje stvarni ASR, ispravku teksta, stvarni Codex i FFmpeg u istom projektu. Dosadašnji browser smoke koristi stvaran video render, uvezeni SRT i lokalne fixture prijedloge.
-4. Ažurirati matricu samo na osnovu novih rezultata i napraviti lokalni commit. Posljednji puni backend run imao je 23 prolaza i tri eksplicitna preskakanja. Produkcijski build, Chrome smoke, sedam formata i veliki loopback prijenos su prošli.
-
-Za pokretanje koristiti `Reels Studio AI.cmd` ili `scripts/start-windows.ps1`. Aplikacija prepoznaje već aktivnu instancu. Za ponovno testiranje nije potrebno kreirati korisničke projekte ili preuzimati modele koji su već instalirani.
+Za ponovno pokretanje koristite `Reels Studio AI.cmd` ili `scripts/start-windows.ps1`. Aplikacija prepoznaje aktivnu instancu i ponovo otvara postojeću biblioteku.
