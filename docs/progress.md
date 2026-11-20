@@ -15,3 +15,6 @@ Početno stanje ed59e8a. Postoje dva zasebna komandna alata i korisni font, logo
 
 ## Faza 5 · Renderovanje
 14/21 (66,7%). Isti renderer za preview i MP4; red sa ograničenjem na jedan posao, izvoz relativnog SRT-a, pohranjeni snapshot montaže, batch predlošci i ponovni export. 12 backend testova prošlo, jedan preskočen; build prošao. FFprobe i pikseli dekodiranog MP4 potvrdili su format, trajanje, logo, tekst i titlove. Oba fit načina i batch od dva videa prošla. Prethodni commit 9a0ac49. Slijede browser smoke, puna rezolucija i regresijska provjera.
+
+## Faza 6 · Windows browser smoke
+17/21 (81,0%). Stvarni Chrome na 1366×768 i provjera na 1920×1080: kreiranje projekta, uvoz, profil, ispravka i download SRT-a, pregled i višestruki izbor testnih prijedloga, dva ručna kadra, drag layera, reprodukcija, preview i finalni H.264/AAC od 1080×1920. Dekodirani crveni kadar odgovara previewu. Stanje ponovo učitano. Prethodni commit 1c504cb. Nije poslan transkript. Faster-Whisper 1.2.1 se uspješno uvozi, dostupnih CUDA uređaja 0. Slijede oporavak, veliki fajl i dokumentacija.
