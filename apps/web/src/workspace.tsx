@@ -1,8 +1,10 @@
 import {Speech,Settings} from './speech'
+import {Suggestions} from './analysis'
 export type WorkspaceProps={page:string,p:any,report:(s:string)=>void,go:(s:string)=>void}
-export function Workspace({page,p,report}:WorkspaceProps){
+export function Workspace({page,p,report,go}:WorkspaceProps){
  if(page==='Postavke')return <Settings report={report}/>
  if(!p?.media)return <p>Prvo učitajte snimak u projekat.</p>
+ if(page==='AI prijedlozi')return <Suggestions p={p} report={report} go={go}/>
  if(page==='Transkripcija')return <Speech p={p} report={report}/>
  return <p>Odaberite radni modul.</p>
 }

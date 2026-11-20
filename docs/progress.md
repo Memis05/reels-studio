@@ -6,3 +6,6 @@ Početno stanje ed59e8a. Postoje dva zasebna komandna alata i korisni font, logo
 
 ## Faza 2 · Transkripcija i titlovi
 6/21 (28,6%). Operativni red poslova, cancellation, retry, SSE, četiri profila i tri odvojena engine adaptera; segment test, WER/CER, odvojene AI i uređene verzije i subtitle editor. Build prošao. API 6 prošlo, 1 preskočen zbog modela. Posljednji prethodni commit b852be4. Lokalni inference i kvalitet govora ostaju neprovjereni. Slijedi Codex integracija.
+
+## Faza 3 · Codex i prijedlozi
+7/21 (33,3%). Provjera prijave, obavezni pristanak, vremenske cjeline sa preklapanjem, JSON Schema, provjera citata i granica, dodatno semantičko provjeravanje, rangiranje i izbor više prijedloga. Testovi 9 prošlo, 1 preskočen, frontend build prošao. Posljednji prethodni commit 5c7c08e. Bez eksplicitnog pristanka za stvarno slanje testnog teksta. Slijedi editor i povezivanje previewa sa rendererom.

@@ -10,10 +10,10 @@
 | 6 | Odabrati model za kompletnu transkripciju. | Potvrđeno | speech.tsx, speech.py · test_options sprema i ponovno čita svaki profil |
 | 7 | Dobiti i preuzeti SRT. | Djelimično | subtitles.py · test_srt potvrđuje izvoz; SRT iz stvarnog govora čeka model |
 | 8 | Pregledati i ispraviti titlove. | Potvrđeno | speech.tsx, subtitles.py · test_srt uvoz, izmjena i ponovno preuzimanje |
-| 9 | Poslati SRT Codex CLI-ju na analizu uz vlastitu ChatGPT prijavu i pristanak. | Čeka | — |
-| 10 | Dobiti stvarne prijedloge Reels isječaka sa naslovima i tačnim vremenskim oznakama. | Čeka | — |
-| 11 | Pregledati predložene isječke. | Čeka | — |
-| 12 | Odabrati jedan ili više isječaka. | Čeka | — |
+| 9 | Poslati SRT Codex CLI-ju na analizu uz vlastitu ChatGPT prijavu i pristanak. | Čeka pristanak | analysis.py · test_consent blokira slanje, codex login status prijavljen |
+| 10 | Dobiti stvarne prijedloge Reels isječaka sa naslovima i tačnim vremenskim oznakama. | Čeka live analizu | analysis.py · test_schema_grounding_dedupe provjerava shemu, kontekst i granice |
+| 11 | Pregledati predložene isječke. | Čeka provjeru prikaza | analysis.tsx · test_select_suggestions provjerava podatke uz testne prijedloge |
+| 12 | Odabrati jedan ili više isječaka. | Potvrđeno | clips.py, analysis.tsx · test_select_suggestions bira dva prijedloga u istoj transakciji |
 | 13 | Ručno prilagoditi početak i kraj. | Čeka | — |
 | 14 | Pretvoriti horizontalni video u vertikalni 9:16. | Čeka | — |
 | 15 | Ručno odrediti koji dio horizontalnog kadra ostaje vidljiv. | Čeka | — |
