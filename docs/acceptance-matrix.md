@@ -15,11 +15,11 @@
 | 11 | Pregledati predložene isječke. | Čeka provjeru prikaza | analysis.tsx · test_select_suggestions provjerava podatke uz testne prijedloge |
 | 12 | Odabrati jedan ili više isječaka. | Potvrđeno | clips.py, analysis.tsx · test_select_suggestions bira dva prijedloga u istoj transakciji |
 | 13 | Ručno prilagoditi početak i kraj. | Potvrđeno | editor.tsx, editor.py · test_edit_reopen_overlay mijenja obje granice |
-| 14 | Pretvoriti horizontalni video u vertikalni 9:16. | Čeka render | graphics.py · geometrija |
+| 14 | Pretvoriti horizontalni video u vertikalni 9:16. | Potvrđeno | render.py · test_batch_preview_final provjerava 270×480 (9:16) iz 320×180 |
 | 15 | Ručno odrediti koji dio horizontalnog kadra ostaje vidljiv. | Čeka izlazni kadar | editor.tsx, graphics.py · test_edit_reopen_overlay |
-| 16 | Dodati logo, tekst i druge podržane layere. | Djelimično | editor.py, graphics.py · testiran vremenski ograničen pravougaonik |
-| 17 | Dodati i stilizovati titlove. | Čeka render | graphics.py, editor.tsx · dostupne postavke titlova |
+| 16 | Dodati logo, tekst i druge podržane layere. | Potvrđeno | graphics.py, editor.py · test_batch_preview_final potvrđuje logo i tekst na izlaznim pikselima |
+| 17 | Dodati i stilizovati titlove. | Potvrđeno | graphics.py, subtitles.py · test_batch_preview_final provjerava obojene titlove i relativni SRT |
 | 18 | Vidjeti interaktivni preview. | Čeka browser test | editor.tsx · test_edit_reopen_overlay provjerava alfa kanal previewa |
-| 19 | Renderovati kratki testni preview. | Čeka | — |
-| 20 | Generisati finalni MP4. | Čeka | — |
+| 19 | Renderovati kratki testni preview. | Potvrđeno | render.py · test_batch_preview_final provjerava testni MP4 od 5 s |
+| 20 | Generisati finalni MP4. | Potvrđeno | render.py · test_batch_preview_final provjerava H.264, AAC, yuv420p i 6 s |
 | 21 | Ponovo otvoriti projekat sa sačuvanim postavkama. | Potvrđeno | editor.py, db.py · test_edit_reopen_overlay ponovo učitava spremljen projekat |

@@ -12,3 +12,6 @@ Početno stanje ed59e8a. Postoje dva zasebna komandna alata i korisni font, logo
 
 ## Faza 4 · Editor
 9/21 (42,9%). Montažni JSON, rezanje i vremenska osa, tri načina kadriranja, drag, redoslijed i vrijeme layera, biblioteka slike/fontova, titlovi i predlošci. Testirano spremanje/učitavanje, geometrija, vidljivost overlay piksela i odbijanje neispravnih granica. Build prošao; 10 testova prošlo, jedan preskočen. Prethodni commit cf202ec. Slijedi testni i finalni FFmpeg render i browser provjera.
+
+## Faza 5 · Renderovanje
+14/21 (66,7%). Isti renderer za preview i MP4; red sa ograničenjem na jedan posao, izvoz relativnog SRT-a, pohranjeni snapshot montaže, batch predlošci i ponovni export. 12 backend testova prošlo, jedan preskočen; build prošao. FFprobe i pikseli dekodiranog MP4 potvrdili su format, trajanje, logo, tekst i titlove. Oba fit načina i batch od dva videa prošla. Prethodni commit 9a0ac49. Slijede browser smoke, puna rezolucija i regresijska provjera.
