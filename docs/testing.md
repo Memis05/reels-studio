@@ -24,6 +24,10 @@ Za browser test potreban je lokalni Chrome ili Edge. Možete postaviti `REELS_BR
 | Renderer | Isti izvor za editor, preview i finalni MP4. Provjeravaju se kodeci, pixel format, rezolucija, trajanje i pikseli logotipa, teksta i titlova. Pokriveni su vremenski ograničen layer, realne oznake riječi, audio projekat, kompatibilna kopija, batch, boja i zamućenje. |
 | Windows browser | UI pokriva kreiranje, upload, SRT uvoz/ispravku/download, pretragu i reprodukciju prijedloga, izbor dva isječka, drag, playback, ručni kadar, 1080×1920 preview/final i ponovno učitavanje. Prijedlozi za ovu provjeru su fixture u testnoj bazi. Test provjerava lijevi i desni kadar preko canvas piksela i potvrđuje boju završnog kadra direktnim dekodiranjem MP4. |
 
+## Evidencija zadnjeg izvršenja
+
+Na Windowsu 11 26H2 prošli su instalacijska skripta, produkcijski build, 23 pytest testa, dvije rezolucije u Chrome smoke provjeri i veliki HTTP prijenos. Tri uvjetna AI testa su preskočena. Sva četiri Python okruženja prolaze `pip check`. Jedino preostalo upozorenje u pytest izlazu odnosi se na buduću izmjenu Starlette testnog klijenta. Ponovno pokretanje launchera je prepoznalo aktivnu instancu.
+
 ## Stvarni AI testovi
 
 **test_real_installed_models** otkriva profile sa lokalnim težinama i funkcionalnim interpreterom. Na Windowsu generiše engleski govorni uzorak pomoću System.Speech, pokreće poređenje svih dostupnih profila i kompletnu transkripciju jednim profilom. Traži prepoznatljiv sadržaj u preuzetom SRT-u. Test koristi modele iz korisničkog storagea ili cachea; može se zadati dodatna biblioteka kroz `REELS_MODEL_LIBRARY`.
