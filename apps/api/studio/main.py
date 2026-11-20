@@ -1,6 +1,11 @@
 from .api import app, mount_web
 from . import jobs, speech, subtitles
-from . import analysis, clips, editor, graphics, render
+from . import analysis, clips, editor, render
+from . import playback, graphics
+
+app.include_router(graphics.router)
+
+app.include_router(playback.router)
 app.include_router(render.router)
 app.include_router(editor.router)
 app.include_router(clips.router)
@@ -11,4 +16,3 @@ app.include_router(subtitles.router)
 app.state.startup_tasks.append(jobs.start)
 app.state.shutdown_tasks.append(jobs.stop)
 mount_web()
-

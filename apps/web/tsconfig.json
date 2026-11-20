@@ -1,5 +1,7 @@
 {
   "compilerOptions": {
+    "baseUrl": ".",
+    "paths": { "@/*": ["./src/*"] },
     "target": "ES2022",
     "module": "ESNext",
     "jsx": "react-jsx",
@@ -7,13 +9,7 @@
     "skipLibCheck": true,
     "strict": true,
     "noEmit": true,
-    "lib": [
-      "DOM",
-      "DOM.Iterable",
-      "ES2022"
-    ]
+    "lib": ["DOM", "DOM.Iterable", "ES2022"]
   },
-  "include": [
-    "src"
-  ]
+  "include": ["src"]
 }

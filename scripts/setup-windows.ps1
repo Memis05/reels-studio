@@ -1,5 +1,6 @@
 param([string]$Python = 'python')
 $ErrorActionPreference = 'Stop'
+$env:PYTHONUTF8 = '1'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 & "$PSScriptRoot/check-dependencies.ps1"
 if (!(Test-Path '.venv/Scripts/python.exe')) {

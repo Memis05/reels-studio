@@ -14,58 +14,83 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import db, media
 
+
 @asynccontextmanager
 async def lifespan(app):
-    db.init()
-    for start in app.state.startup_tasks:
-        start()
-    try:
-        yield
-    finally:
-        for stop in app.state.shutdown_tasks:
-            stop()
+    from .lifecycle import storage_lock
 
-app = FastAPI(title="Reels Studio AI",lifespan=lifespan,docs_url=None,redoc_url=None)
+    with storage_lock():
+        db.init()
+        for start in app.state.startup_tasks:
+            start()
+        try:
+            yield
+        finally:
+            for stop in app.state.shutdown_tasks:
+                stop()
+
+
+app = FastAPI(title="Reels Studio AI", lifespan=lifespan, docs_url=None, redoc_url=None)
 app.state.startup_tasks = []
 app.state.shutdown_tasks = []
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1","localhost","testserver"])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
 
 @app.middleware("http")
 async def local_access(request: Request, call_next):
     origin = request.headers.get("origin")
     if origin and urlsplit(origin).netloc != request.headers.get("host"):
-        return JSONResponse({"detail":"Dozvoljen je samo lokalni interfejs."},403)
-    if request.method not in {"GET","HEAD","OPTIONS"} and request.headers.get("x-studio-token") != db.TOKEN:
-        return JSONResponse({"detail":"Osvježite stranicu da obnovite lokalnu sesiju."},403)
+        return JSONResponse({"detail": "Dozvoljen je samo lokalni interfejs."}, 403)
+    if (
+        request.method not in {"GET", "HEAD", "OPTIONS"}
+        and request.headers.get("x-studio-token") != db.TOKEN
+    ):
+        return JSONResponse(
+            {"detail": "Osvježite stranicu da obnovite lokalnu sesiju."}, 403
+        )
     response = await call_next(request)
-    response.headers["X-Content-Type-Options"]="nosniff"
-    response.headers["X-Frame-Options"]="DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
     return response
+
 
 @app.exception_handler(ValueError)
 async def bad_value(request, exc):
-    return JSONResponse({"detail":str(exc)},400)
+    return JSONResponse({"detail": str(exc)}, 400)
+
 
 @app.exception_handler(LookupError)
 async def missing(request, exc):
-    return JSONResponse({"detail":str(exc)},404)
+    return JSONResponse({"detail": str(exc)}, 404)
+
+
+@app.get("/api/health")
+def health():
+    return {"application": "reels-studio-ai", "storage": str(db.ROOT)}
+
 
 @app.get("/api/session")
 def session():
-    return JSONResponse({"token":db.TOKEN},headers={"Cache-Control":"no-store"})
+    return JSONResponse({"token": db.TOKEN}, headers={"Cache-Control": "no-store"})
+
 
 class ProjectName(BaseModel):
-    name: str = Field(min_length=1,max_length=150)
+    name: str = Field(min_length=1, max_length=150)
 
-@app.post("/api/projects",status_code=201)
+
+@app.post("/api/projects", status_code=201)
 def create(payload: ProjectName):
     name = payload.name.strip()
     if not name:
         raise ValueError("Unesite naziv projekta.")
     pid = db.uid()
     with db.tx(True) as conn:
-        conn.execute("INSERT INTO projects(id,name,created) VALUES(?,?,?)",(pid,name,time.time()))
-        return db.project(pid,conn)
+        conn.execute(
+            "INSERT INTO projects(id,name,created) VALUES(?,?,?)",
+            (pid, name, time.time()),
+        )
+        return db.project(pid, conn)
+
 
 @app.get("/api/projects")
 def projects():
@@ -73,31 +98,55 @@ def projects():
         items = []
         for row in conn.execute("SELECT id FROM projects ORDER BY created DESC"):
             pid = row[0]
-            p = db.project(pid,conn)
-            p["suggestions"] = conn.execute("SELECT count(*) FROM entries WHERE project=? AND kind='suggestion'",(pid,)).fetchone()[0]
-            job = conn.execute("SELECT status,args FROM jobs WHERE project=? AND kind='transcribe' ORDER BY created DESC LIMIT 1",(pid,)).fetchone()
-            p.update(status=job[0] if job else None, model=json.loads(job[1])["profile"] if job else None)
+            p = db.project(pid, conn)
+            p["suggestions"] = conn.execute(
+                "SELECT count(*) FROM entries WHERE project=? AND kind='suggestion'",
+                (pid,),
+            ).fetchone()[0]
+            job = conn.execute(
+                "SELECT status,args FROM jobs WHERE project=? AND kind='transcribe' ORDER BY created DESC LIMIT 1",
+                (pid,),
+            ).fetchone()
+            p.update(
+                status=job[0] if job else None,
+                model=json.loads(job[1])["profile"] if job else None,
+            )
             items.append(p)
         return items
+
 
 @app.get("/api/projects/{pid}")
 def detail(pid: str):
     with db.tx() as conn:
-        p = db.project(pid,conn)
-        for kind in ["clip","suggestion","preset","asset","transcript","comparison","export","preferences"]:
-            p[kind]=db.entries(pid,kind,conn)
+        p = db.project(pid, conn)
+        for kind in [
+            "clip",
+            "suggestion",
+            "preset",
+            "asset",
+            "transcript",
+            "comparison",
+            "export",
+            "preferences",
+        ]:
+            p[kind] = db.entries(pid, kind, conn)
         return p
+
 
 @app.delete("/api/projects/{pid}")
 def delete(pid: str):
     with db.tx(True) as conn:
-        db.project(pid,conn)
-        if conn.execute("SELECT 1 FROM jobs WHERE project=? AND status IN ('queued','running')",(pid,)).fetchone():
-            raise HTTPException(409,"Prvo prekinite aktivne poslove.")
-        conn.execute("DELETE FROM projects WHERE id=?",(pid,))
+        db.project(pid, conn)
+        if conn.execute(
+            "SELECT 1 FROM jobs WHERE project=? AND status IN ('queued','running')",
+            (pid,),
+        ).fetchone():
+            raise HTTPException(409, "Prvo prekinite aktivne poslove.")
+        conn.execute("DELETE FROM projects WHERE id=?", (pid,))
     if db.folder(pid).exists():
         shutil.rmtree(db.folder(pid))
-    return {"deleted":True}
+    return {"deleted": True}
+
 
 @app.put("/api/projects/{pid}/media")
 async def upload(pid: str, name: str, request: Request):
@@ -105,39 +154,46 @@ async def upload(pid: str, name: str, request: Request):
     if ext not in media.EXTENSIONS:
         raise ValueError("Nepodržan format snimka.")
     with db.tx() as conn:
-        if db.project(pid,conn)["media"]:
-            raise HTTPException(409,"Projekat već ima originalni snimak.")
+        if db.project(pid, conn)["media"]:
+            raise HTTPException(409, "Projekat već ima originalni snimak.")
     base = db.folder(pid)
-    base.mkdir(parents=True,exist_ok=True)
-    path = base / (db.uid()+ext)
+    base.mkdir(parents=True, exist_ok=True)
+    path = base / (db.uid() + ext)
     thumb = path.with_suffix(".jpg")
     try:
         with path.open("xb") as dest:
             async for chunk in request.stream():
                 if chunk:
-                    await asyncio.to_thread(dest.write,chunk)
-        meta = await asyncio.to_thread(media.probe,path)
-        await asyncio.to_thread(media.thumbnail,path,thumb,meta)
-        meta.update(file=path.name,thumb=thumb.name,name=Path(name).name)
+                    await asyncio.to_thread(dest.write, chunk)
+        meta = await asyncio.to_thread(media.probe, path)
+        await asyncio.to_thread(media.thumbnail, path, thumb, meta)
+        meta.update(file=path.name, thumb=thumb.name, name=Path(name).name)
         with db.tx(True) as conn:
-            if conn.execute("UPDATE projects SET media=? WHERE id=? AND media IS NULL",(db.pack(meta),pid)).rowcount!=1:
-                raise HTTPException(409,"Projekat je u međuvremenu izmijenjen.")
+            if (
+                conn.execute(
+                    "UPDATE projects SET media=? WHERE id=? AND media IS NULL",
+                    (db.pack(meta), pid),
+                ).rowcount
+                != 1
+            ):
+                raise HTTPException(409, "Projekat je u međuvremenu izmijenjen.")
         return meta
     except BaseException:
         path.unlink(missing_ok=True)
         thumb.unlink(missing_ok=True)
         raise
 
+
 @app.get("/api/projects/{pid}/source")
-def source(pid: str, thumbnail: bool=False):
+def source(pid: str, thumbnail: bool = False):
     with db.tx() as conn:
-        meta = db.project(pid,conn)["media"]
+        meta = db.project(pid, conn)["media"]
     if not meta:
         raise LookupError("Učitajte snimak.")
-    return FileResponse(db.folder(pid)/meta["thumb" if thumbnail else "file"])
+    return FileResponse(db.folder(pid) / meta["thumb" if thumbnail else "file"])
+
 
 def mount_web():
-    dist = Path(__file__).resolve().parents[2]/"web"/"dist"
+    dist = Path(__file__).resolve().parents[2] / "web" / "dist"
     if dist.is_dir():
-        app.mount("/",StaticFiles(directory=dist,html=True),name="studio")
-
+        app.mount("/", StaticFiles(directory=dist, html=True), name="studio")

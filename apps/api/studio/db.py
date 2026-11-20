@@ -10,17 +10,25 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.engine import URL
 from sqlalchemy.pool import NullPool
 
-ROOT = Path(os.environ.get("REELS_STORAGE") or Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ReelsStudioAI").resolve()
+ROOT = Path(
+    os.environ.get("REELS_STORAGE")
+    or Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ReelsStudioAI"
+).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
-engine = create_engine(URL.create("sqlite", database=str(ROOT / "studio.sqlite3")), poolclass=NullPool)
+engine = create_engine(
+    URL.create("sqlite", database=str(ROOT / "studio.sqlite3")), poolclass=NullPool
+)
 TOKEN = secrets.token_urlsafe(32)
+
 
 @event.listens_for(engine, "connect")
 def configure(conn, _):
     import sqlite3
+
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA busy_timeout=15000")
+
 
 @contextmanager
 def tx(write=False):
@@ -35,9 +43,11 @@ def tx(write=False):
     finally:
         conn.close()
 
+
 def init():
     from alembic.config import Config
     from alembic import command
+
     cfg = Config()
     cfg.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
     with engine.connect() as conn:
@@ -46,11 +56,14 @@ def init():
         cfg.attributes["connection"] = conn
         command.upgrade(cfg, "head")
 
+
 def uid():
     return str(uuid4())
 
+
 def pack(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False)
+
 
 def key(value):
     try:
@@ -58,8 +71,10 @@ def key(value):
     except (TypeError, ValueError):
         raise ValueError("Neispravan identifikator.")
 
+
 def folder(project):
     return ROOT / "projects" / key(project)
+
 
 def project(pid, conn):
     row = conn.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone()
@@ -67,9 +82,19 @@ def project(pid, conn):
         raise LookupError("Projekat nije pronađen.")
     return {**dict(row), "media": json.loads(row["media"]) if row["media"] else None}
 
+
 def entries(pid, kind, conn):
-    return [json.loads(r[0]) for r in conn.execute("SELECT body FROM entries WHERE project=? AND kind=? ORDER BY created,id", (pid,kind))]
+    return [
+        json.loads(r[0])
+        for r in conn.execute(
+            "SELECT body FROM entries WHERE project=? AND kind=? ORDER BY created,id",
+            (pid, kind),
+        )
+    ]
+
 
 def put(conn, pid, kind, item):
-    conn.execute("INSERT INTO entries(project,kind,id,body,created) VALUES(?,?,?,?,?) ON CONFLICT(project,kind,id) DO UPDATE SET body=excluded.body", (pid,kind,item["id"],pack(item),time.time()))
-
+    conn.execute(
+        "INSERT INTO entries(project,kind,id,body,created) VALUES(?,?,?,?,?) ON CONFLICT(project,kind,id) DO UPDATE SET body=excluded.body",
+        (pid, kind, item["id"], pack(item), time.time()),
+    )

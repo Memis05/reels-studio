@@ -1,34 +1,79 @@
 import json
+import os
+import tempfile
 import sys
 import time
 
-from . import db
-from .jobs import log
+from . import db, workdir
+
 
 def execute(jid):
     with db.tx() as conn:
-        row=conn.execute("SELECT * FROM jobs WHERE id=? AND status='running'",(jid,)).fetchone()
-        if not row: return
-        pid,kind,args=row["project"],row["kind"],json.loads(row["args"])
+        row = conn.execute(
+            "SELECT * FROM jobs WHERE id=? AND status='running'", (jid,)
+        ).fetchone()
+        if not row:
+            return
+        pid, kind, args = row["project"], row["kind"], json.loads(row["args"])
     try:
-        if kind in {"transcribe","compare","download"}:
+        workspace = workdir.prepare(jid)
+        tempfile.tempdir = str(workspace)
+        for name in ("TEMP", "TMP", "TMPDIR"):
+            os.environ[name] = str(workspace)
+        if kind in {"transcribe", "compare", "download"}:
             from .speech import perform
-        elif kind=="analysis":
+        elif kind == "proxy":
+            from .playback import perform
+        elif kind == "analysis":
             from .analysis import perform
-        elif kind in {"preview","render"}:
+        elif kind in {"preview", "render"}:
             from .render import perform
         else:
             raise ValueError("Nepoznat tip posla.")
-        records=perform(jid,pid,kind,args)
+        records = perform(jid, pid, kind, args)
         with db.tx(True) as conn:
-            if not conn.execute("UPDATE jobs SET status='done',progress=1,ended=? WHERE id=? AND status='running'",(time.time(),jid)).rowcount:
+            if not conn.execute(
+                "UPDATE jobs SET status='done',progress=1,ended=? WHERE id=? AND status='running'",
+                (time.time(), jid),
+            ).rowcount:
                 return
-            for category,item in records:
-                db.put(conn,pid,category,item)
+            from . import subtitles
+
+            if kind == "analysis":
+                if subtitles.active(pid, conn).get("revision") != args.get("revision"):
+                    raise ValueError(
+                        "Titlovi su promijenjeni tokom analize. Pokrenite novu analizu."
+                    )
+                conn.execute(
+                    "DELETE FROM entries WHERE project=? AND kind='suggestion'", (pid,)
+                )
+            if kind == "transcribe":
+                if subtitles.active(pid, conn).get("revision") != args.get(
+                    "base_revision"
+                ):
+                    records = [r for r in records if r[1]["id"] != "edited"]
+                    conn.execute(
+                        "UPDATE jobs SET log=log || ? WHERE id=?",
+                        (
+                            "\nUređeni titlovi su promijenjeni tokom rada. Novi AI rezultat sačuvan je zasebno.",
+                            jid,
+                        ),
+                    )
+                else:
+                    conn.execute(
+                        "DELETE FROM entries WHERE project=? AND kind='suggestion'",
+                        (pid,),
+                    )
+            for category, item in records:
+                db.put(conn, pid, category, item)
     except Exception as exc:
         with db.tx(True) as conn:
-            conn.execute("UPDATE jobs SET status='error',ended=?,log=log || ? WHERE id=? AND status='running'",(time.time(),"\n"+str(exc)[:1800],jid))
+            conn.execute(
+                "UPDATE jobs SET status='error',ended=?,log=log || ? WHERE id=? AND status='running'",
+                (time.time(), "\n" + str(exc)[:1800], jid),
+            )
 
-if __name__=="__main__":
-    execute(sys.argv[1])
 
+if __name__ == "__main__":
+    if sys.stdin.buffer.readline() == b"go\n":
+        execute(sys.argv[1])

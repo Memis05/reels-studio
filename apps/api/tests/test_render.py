@@ -1,55 +1,142 @@
 import hashlib
 import json
 from io import BytesIO
-from PIL import Image, ImageChops
-from studio import db,media
+from PIL import Image
+from studio import db, media
 from test_speech import wait
 
-def test_batch_preview_final(client,project,movie):
-    prefix=project
-    pid=prefix.split("/")[-1]
-    before=hashlib.sha256(movie.read_bytes()).digest()
-    logo=Image.new("RGBA",(36,36),(0,240,60,255)); png=BytesIO();logo.save(png,format="PNG")
-    asset=client.post(prefix+"/assets?name=logo.png",content=png.getvalue()).json()
-    assert asset["type"]=="image"
-    assert client.put(prefix+"/subtitles",json={"srt":"1\n00:00:01,000 --> 00:00:03,000\nŽuti titl\n"}).is_success
-    c=client.post(prefix+"/clips",json={"start":.5,"end":6.5}).json()
-    c.update(width=270,height=480,x=.93,zoom=1.2)
-    c["captions"].update(color="#ffff00",size=30)
-    c["layers"]=[dict(id="logo",type="image",asset=asset["id"],x=.05,y=.04,w=.18,h=.10),
-                 dict(id="txt",type="text",text="Montaža",x=.1,y=.2,w=.8,h=.14,size=28,color="#00ffff"),
-                 dict(id="r",type="rect",x=.1,y=.5,w=.1,h=.1,color="#ff0055")]
-    assert client.put(prefix+"/clips/"+c["id"],json=c).is_success
-    assert client.post(prefix+"/render",json={"ids":[c["id"]]}).status_code==400
-    for preview in [True,False]:
-        response=client.post(prefix+"/render",json={"ids":[c["id"]],"preview":preview,"confirm":True,"quality":"preview"})
-        assert response.is_success,response.text
-        jid=response.json()["jobs"][0]
-        job=wait(client,jid,pid)
-        assert job["status"]=="done",job
-        item=client.get(prefix).json()["export"][-1]
-        path=db.folder(pid)/"exports"/item["file"]
-        streams=json.loads(media.run(["ffprobe","-v","error","-show_streams","-of","json",path]))["streams"]
-        assert streams[0]["codec_name"]=="h264" and streams[0]["pix_fmt"]=="yuv420p"
-        assert streams[1]["codec_name"]=="aac" and (streams[0]["width"],streams[0]["height"])==(270,480)
-        assert abs(item["meta"]["duration"]-(5 if preview else 6))<.1
-        assert "00:00:00,500 --> 00:00:02,500" in client.get(prefix+"/exports/"+jid+"?srt=true").text
-        frame=Image.open(BytesIO(media.run(["ffmpeg","-v","error","-ss","1","-i",path,"-frames:v","1","-f","image2pipe","-c:v","png","-"]))).convert("RGB")
-        r,g,b=frame.getpixel((36,45));assert g>180 and r<70 and b<110
-        assert sum(1 for r,g,b in frame.crop((0,350,270,465)).getdata() if r>205 and g>205 and b<70)>25
-        assert sum(1 for r,g,b in frame.crop((25,95,250,148)).getdata() if r<70 and g>200 and b>200)>20
-    assert before==hashlib.sha256(client.get(prefix+"/source").content).digest()
 
-def test_fit_modes_and_presets(client,project):
-    pid=project.split("/")[-1]
-    a,b=[client.post(project+"/clips",json={"end":1.3}).json() for _ in range(2)]
-    a.update(width=180,height=320,background="#aa1155",mode="color")
-    preset=client.post(project+"/presets",json={"name":"Studio","clip":a}).json()
-    assert client.post(project+"/presets/"+preset["id"]+"/apply",json={"ids":[a["id"],b["id"]]}).is_success
-    b.update(width=180,height=320,mode="blur")
-    assert client.put(project+"/clips/"+b["id"],json=b).is_success
-    ids=client.post(project+"/render",json={"ids":[a["id"],b["id"]],"quality":"preview","confirm":True}).json()["jobs"]
-    assert len(ids)==2
-    for jid in ids:assert wait(client,jid,pid)["status"]=="done"
-    assert len(client.get(project).json()["export"])==2
+def test_batch_preview_final(client, project, movie):
+    prefix = project
+    pid = prefix.split("/")[-1]
+    before = hashlib.sha256(movie.read_bytes()).digest()
+    logo = Image.new("RGBA", (36, 36), (0, 240, 60, 255))
+    png = BytesIO()
+    logo.save(png, format="PNG")
+    asset = client.post(prefix + "/assets?name=logo.png", content=png.getvalue()).json()
+    assert asset["type"] == "image"
+    assert client.put(
+        prefix + "/subtitles",
+        json={"srt": "1\n00:00:01,000 --> 00:00:03,000\nŽuti titl\n"},
+    ).is_success
+    c = client.post(prefix + "/clips", json={"start": 0.5, "end": 6.5}).json()
+    c.update(width=270, height=480, x=0.93, zoom=1.2)
+    c["captions"].update(color="#ffff00", size=30)
+    c["layers"] = [
+        dict(
+            id="logo", type="image", asset=asset["id"], x=0.05, y=0.04, w=0.18, h=0.10
+        ),
+        dict(
+            id="txt",
+            type="text",
+            text="Montaža",
+            x=0.1,
+            y=0.2,
+            w=0.8,
+            h=0.14,
+            size=28,
+            color="#00ffff",
+        ),
+        dict(id="r", type="rect", x=0.1, y=0.5, w=0.1, h=0.1, color="#ff0055"),
+    ]
+    assert client.put(prefix + "/clips/" + c["id"], json=c).is_success
+    assert client.post(prefix + "/render", json={"ids": [c["id"]]}).status_code == 400
+    for preview in [True, False]:
+        response = client.post(
+            prefix + "/render",
+            json={
+                "ids": [c["id"]],
+                "preview": preview,
+                "confirm": True,
+                "quality": "preview",
+            },
+        )
+        assert response.is_success, response.text
+        jid = response.json()["jobs"][0]
+        job = wait(client, jid, pid)
+        assert job["status"] == "done", job
+        item = client.get(prefix).json()["export"][-1]
+        path = db.folder(pid) / "exports" / item["file"]
+        streams = json.loads(
+            media.run(["ffprobe", "-v", "error", "-show_streams", "-of", "json", path])
+        )["streams"]
+        assert streams[0]["codec_name"] == "h264" and streams[0]["pix_fmt"] == "yuv420p"
+        assert streams[1]["codec_name"] == "aac" and (
+            streams[0]["width"],
+            streams[0]["height"],
+        ) == (270, 480)
+        assert abs(item["meta"]["duration"] - (5 if preview else 6)) < 0.1
+        assert (
+            "00:00:00,500 --> 00:00:02,500"
+            in client.get(prefix + "/exports/" + jid + "?srt=true").text
+        )
+        frame = Image.open(
+            BytesIO(
+                media.run(
+                    [
+                        "ffmpeg",
+                        "-v",
+                        "error",
+                        "-ss",
+                        "1",
+                        "-i",
+                        path,
+                        "-frames:v",
+                        "1",
+                        "-f",
+                        "image2pipe",
+                        "-c:v",
+                        "png",
+                        "-",
+                    ]
+                )
+            )
+        ).convert("RGB")
+        r, g, b = frame.getpixel((36, 45))
+        assert g > 180 and r < 70 and b < 110
+        assert (
+            sum(
+                1
+                for r, g, b in (
+                    frame.getpixel((x, y)) for y in range(350, 465) for x in range(270)
+                )
+                if r > 205 and g > 205 and b < 70
+            )
+            > 25
+        )
+        assert (
+            sum(
+                1
+                for r, g, b in (
+                    frame.getpixel((x, y))
+                    for y in range(95, 148)
+                    for x in range(25, 250)
+                )
+                if r < 70 and g > 200 and b > 200
+            )
+            > 20
+        )
+    assert before == hashlib.sha256(client.get(prefix + "/source").content).digest()
 
+
+def test_fit_modes_and_presets(client, project):
+    pid = project.split("/")[-1]
+    a, b = [client.post(project + "/clips", json={"end": 1.3}).json() for _ in range(2)]
+    a.update(width=180, height=320, background="#aa1155", mode="color")
+    preset = client.post(
+        project + "/presets", json={"name": "Studio", "clip": a}
+    ).json()
+    assert client.post(
+        project + "/presets/" + preset["id"] + "/apply",
+        json={"ids": [a["id"], b["id"]]},
+    ).is_success
+    b.update(width=180, height=320, mode="blur")
+    assert client.put(project + "/clips/" + b["id"], json=b).is_success
+    ids = client.post(
+        project + "/render",
+        json={"ids": [a["id"], b["id"]], "quality": "preview", "confirm": True},
+    ).json()["jobs"]
+    assert len(ids) == 2
+    for jid in ids:
+        assert wait(client, jid, pid)["status"] == "done"
+    assert len(client.get(project).json()["export"]) == 2
