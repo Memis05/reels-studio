@@ -85,11 +85,11 @@ try {
   const btn = (name) => page.getByRole('button', { name, exact: true })
   const label = (name) => page.getByLabel(name, { exact: true })
   await page.goto(address)
-  await btn('Novi projekat').click()
+  await label('Početni modul').selectOption('Projekti')
   await label('Naziv projekta').fill('Provjera montaže')
-  await btn('Kreiraj').click()
   await page.locator('input[type=file]').setInputFiles(fixture)
-  await btn('Otvori transkripciju').click()
+  await btn('Kreiraj projekat').click()
+  await btn('Transkripcija').click()
   await expect(
     page.getByRole('combobox', { name: 'Jezik', exact: true }),
   ).toHaveValue('bs')

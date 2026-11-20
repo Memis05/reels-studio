@@ -1,12 +1,3 @@
-import { Button } from './components/ui/button'
-import {
-  Empty,
-  EmptyHeader,
-  EmptyTitle,
-  EmptyDescription,
-  EmptyContent,
-  EmptyMedia,
-} from './components/ui/empty'
 import { Player } from './player'
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -14,52 +5,39 @@ import {
   QueryClient,
   QueryClientProvider,
   useQuery,
+  useQueryClient,
 } from '@tanstack/react-query'
 import {
-  Clapperboard,
-  Folder,
   AudioLines,
-  Sparkles,
-  SlidersHorizontal,
-  Film,
-  Settings2,
-  Plus,
   Upload,
-  Trash2,
   MonitorPlay,
   Captions,
+  PanelLeft,
 } from 'lucide-react'
 import { api, useAction, root, source, clock } from './api'
+import { DialogRequest, LibraryDialog, useLibrary } from './library'
+import { Sidebar } from './sidebar'
+import { Home } from './home'
 import { Workspace } from './workspace'
 import './style.css'
+import './home.css'
 
-const pages = [
-  ['Projekti', Folder],
-  ['Caption Studio', Captions],
-  ['Transkripcija', AudioLines],
-  ['AI prijedlozi', Sparkles],
-  ['Video editor', SlidersHorizontal],
-  ['Exporti', Film],
-  ['Postavke', Settings2],
-] as const
 function App() {
   const [pid, setPid] = useState(location.hash.slice(1)),
     [page, go] = useState('Projekti'),
     [notice, report] = useState(''),
-    [name, setName] = useState(''),
-    [creating, setCreating] = useState(false),
-    [busy, setBusy] = useState(false)
-  const stateText: Record<string, string> = {
-    queued: 'Čeka',
-    running: 'Transkripcija u toku',
-    done: 'Transkribovano',
-    error: 'Greška',
-    cancelled: 'Prekinuto',
-  }
-  const list = useQuery({
-    queryKey: ['projects'],
-    queryFn: () => api<any[]>('/projects'),
-  })
+    [busy, setBusy] = useState(false),
+    [dialog, ask] = useState<DialogRequest | null>(null),
+    [hidden, setHidden] = useState(() => {
+      try {
+        return localStorage.getItem('sidebar-hidden') === '1'
+      } catch {
+        return false
+      }
+    })
+  const searchRef = React.useRef<HTMLInputElement>(null)
+  const client = useQueryClient()
+  const { projects, folders } = useLibrary()
   const detail = useQuery({
     queryKey: ['project', pid],
     queryFn: () => api('/projects/' + pid),
@@ -68,6 +46,12 @@ function App() {
   const p = detail.data,
     act = useAction(report)
   const pendingTab = React.useRef('')
+  function hide(value: boolean) {
+    setHidden(value)
+    try {
+      localStorage.setItem('sidebar-hidden', value ? '1' : '0')
+    } catch {}
+  }
   function open(id: string, tab = 'Projekti') {
     pendingTab.current = tab
     location.hash = id
@@ -75,15 +59,45 @@ function App() {
     go(tab)
     report('')
   }
+  const home = () => open('')
+  function search() {
+    if (pid || page !== 'Projekti') home()
+    requestAnimationFrame(() => searchRef.current?.focus())
+  }
+  React.useEffect(() => {
+    if (!pid) return
+    api('/projects/' + pid + '/opened', 'POST')
+      .then(() => client.invalidateQueries({ queryKey: ['projects'] }))
+      .catch(() => {})
+  }, [pid])
   React.useEffect(() => {
     const f = () => {
       setPid(location.hash.slice(1))
       go(pendingTab.current || 'Projekti')
       pendingTab.current = ''
     }
+    const keys = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return
+      if (e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        search()
+      } else if (e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        setHidden((v) => {
+          try {
+            localStorage.setItem('sidebar-hidden', v ? '0' : '1')
+          } catch {}
+          return !v
+        })
+      }
+    }
     window.addEventListener('hashchange', f)
-    return () => window.removeEventListener('hashchange', f)
-  }, [])
+    window.addEventListener('keydown', keys)
+    return () => {
+      window.removeEventListener('hashchange', f)
+      window.removeEventListener('keydown', keys)
+    }
+  })
   async function upload(file?: File) {
     if (!file || busy) return
     setBusy(true)
@@ -99,54 +113,60 @@ function App() {
     )
     setBusy(false)
   }
+  React.useEffect(() => {
+    if (!notice || notice.startsWith('Error')) return
+    const t = setTimeout(() => report(''), 4500)
+    return () => clearTimeout(t)
+  }, [notice])
+  const isHome = page === 'Projekti' && !pid
   return (
-    <div className={'shell' + (page === 'Caption Studio' ? ' studio' : '')}>
-      <aside>
-        <div className="brand">
-          <Clapperboard />
-          <span>
-            Reels Studio <b>AI</b>
-          </span>
-        </div>
-        <nav>
-          {pages.map(([label, Icon]) => (
-            <button
-              key={label}
-              aria-current={page === label ? 'page' : undefined}
-              disabled={!pid && !['Projekti', 'Postavke'].includes(label)}
-              onClick={() => {
-                go(label)
-                report('')
-                if (label === 'Projekti') open('')
-              }}
-            >
-              <Icon size={19} />
-              {label}
-            </button>
-          ))}
-        </nav>
-        <div className="local">
-          <i />
-          Lokalni studio
-        </div>
-      </aside>
-      <main>
-        {page !== 'Caption Studio' && (
-        <header>
-          <div>
-            <small>{pid && p ? p.name : 'Radni prostor'}</small>
-            <h1>{page === 'Projekti' && p ? 'Pregled projekta' : page}</h1>
-          </div>
-          {page === 'Projekti' && !pid && (
-            <Button
-              className="primary"
-              size="lg"
-              onClick={() => setCreating(true)}
-            >
-              <Plus data-icon="inline-start" /> Novi projekat
-            </Button>
-          )}
-        </header>
+    <div
+      className={
+        'shell' +
+        (page === 'Caption Studio' ? ' studio' : '') +
+        (hidden ? ' sb-hidden' : '')
+      }
+    >
+      {!hidden && (
+        <Sidebar
+          projects={projects.data ?? []}
+          folders={folders.data ?? []}
+          pid={pid}
+          page={page}
+          current={p}
+          go={(label) => {
+            go(label)
+            report('')
+          }}
+          open={open}
+          home={home}
+          search={search}
+          hide={() => hide(true)}
+          ask={ask}
+          act={act}
+        />
+      )}
+      <main className={isHome ? 'is-home' : undefined}>
+        {hidden && (
+          <button
+            className="sb-show"
+            aria-label="Prikaži bočnu traku"
+            title="Prikaži bočnu traku (Ctrl+B)"
+            onClick={() => hide(false)}
+          >
+            <PanelLeft />
+          </button>
+        )}
+        <span className="local-badge" title="Sve se obrađuje lokalno na ovom računaru">
+          <i /> Lokalni studio
+        </span>
+        {page !== 'Caption Studio' && !isHome && (
+          <header>
+            <div>
+              <small>{pid && p ? p.name : 'Radni prostor'}</small>
+              <h1>{page === 'Projekti' && p ? 'Pregled projekta' : page}</h1>
+            </div>
+          </header>
         )}
         {notice && (
           <div role="status" className="notice">
@@ -156,111 +176,20 @@ function App() {
             </button>
           </div>
         )}
-        {(list.error || detail.error) && (
-          <p role="alert">{String(list.error || detail.error)}</p>
+        {(projects.error || detail.error) && (
+          <p role="alert">{String(projects.error || detail.error)}</p>
         )}
-        {creating && (
-          <form
-            className="panel inline"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              if (
-                await act(async () => {
-                  let v = await api('/projects', 'POST', { name })
-                  open(v.id)
-                  setName('')
-                  setCreating(false)
-                }, 'Projekat je kreiran.')
-              )
-                return
-            }}
-          >
-            <label>
-              Naziv projekta
-              <input
-                autoFocus
-                required
-                maxLength={150}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            <button className="primary">Kreiraj</button>
-            <button type="button" onClick={() => setCreating(false)}>
-              Odustani
-            </button>
-          </form>
-        )}
-        {page === 'Projekti' && !pid && (
-          <>
-            {list.isLoading ? (
-              <p>Učitavanje projekata…</p>
-            ) : list.data?.length ? (
-              <div className="cards">
-                {list.data.map((v) => (
-                  <article className="card" key={v.id}>
-                    <button className="project" onClick={() => open(v.id, v.media ? 'Caption Studio' : 'Projekti')}>
-                      {v.media ? (
-                        <img src={source(v) + '?thumbnail=true'} />
-                      ) : (
-                        <div className="placeholder">
-                          <Film />
-                        </div>
-                      )}
-                      <strong>{v.name}</strong>
-                      <small>
-                        {v.media
-                          ? [
-                              clock(v.media.duration),
-                              v.media.width
-                                ? v.media.width + ' × ' + v.media.height
-                                : 'Audio',
-                              v.model,
-                              stateText[v.status],
-                              v.suggestions + ' prijedloga',
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')
-                          : 'Čeka snimak'}
-                      </small>
-                    </button>
-                    <button
-                      aria-label={'Obriši ' + v.name}
-                      onClick={() =>
-                        confirm(
-                          'Trajno obrisati projekat i njegove lokalne datoteke?',
-                        ) &&
-                        act(() => api(root(v), 'DELETE'), 'Projekat obrisan.')
-                      }
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <Empty className="empty">
-                <EmptyHeader>
-                  <EmptyMedia className="frame">
-                    <Clapperboard size={56} />
-                  </EmptyMedia>
-                  <EmptyTitle>Vaš prvi projekat</EmptyTitle>
-                  <EmptyDescription>
-                    Kreirajte projekat, učitajte snimak i započnite montažu.
-                  </EmptyDescription>
-                </EmptyHeader>
-                <EmptyContent>
-                  <Button
-                    className="primary"
-                    size="lg"
-                    onClick={() => setCreating(true)}
-                  >
-                    <Plus data-icon="inline-start" /> Kreiraj projekat
-                  </Button>
-                </EmptyContent>
-              </Empty>
-            )}
-          </>
+        {isHome && (
+          <Home
+            projects={projects.data ?? []}
+            folders={folders.data ?? []}
+            loading={projects.isLoading}
+            open={open}
+            ask={ask}
+            act={act}
+            report={report}
+            searchRef={searchRef}
+          />
         )}
         {page === 'Projekti' && p && (
           <section className="panel">
@@ -325,6 +254,7 @@ function App() {
           />
         )}
       </main>
+      <LibraryDialog request={dialog} close={() => ask(null)} />
     </div>
   )
 }
