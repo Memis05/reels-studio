@@ -9,3 +9,6 @@ Početno stanje ed59e8a. Postoje dva zasebna komandna alata i korisni font, logo
 
 ## Faza 3 · Codex i prijedlozi
 7/21 (33,3%). Provjera prijave, obavezni pristanak, vremenske cjeline sa preklapanjem, JSON Schema, provjera citata i granica, dodatno semantičko provjeravanje, rangiranje i izbor više prijedloga. Testovi 9 prošlo, 1 preskočen, frontend build prošao. Posljednji prethodni commit 5c7c08e. Bez eksplicitnog pristanka za stvarno slanje testnog teksta. Slijedi editor i povezivanje previewa sa rendererom.
+
+## Faza 4 · Editor
+9/21 (42,9%). Montažni JSON, rezanje i vremenska osa, tri načina kadriranja, drag, redoslijed i vrijeme layera, biblioteka slike/fontova, titlovi i predlošci. Testirano spremanje/učitavanje, geometrija, vidljivost overlay piksela i odbijanje neispravnih granica. Build prošao; 10 testova prošlo, jedan preskočen. Prethodni commit cf202ec. Slijedi testni i finalni FFmpeg render i browser provjera.

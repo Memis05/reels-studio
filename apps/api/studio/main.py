@@ -1,6 +1,7 @@
 from .api import app, mount_web
 from . import jobs, speech, subtitles
-from . import analysis, clips
+from . import analysis, clips, editor, graphics
+app.include_router(editor.router)
 app.include_router(clips.router)
 app.include_router(analysis.router)
 app.include_router(jobs.router)

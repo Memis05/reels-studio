@@ -14,12 +14,12 @@
 | 10 | Dobiti stvarne prijedloge Reels isječaka sa naslovima i tačnim vremenskim oznakama. | Čeka live analizu | analysis.py · test_schema_grounding_dedupe provjerava shemu, kontekst i granice |
 | 11 | Pregledati predložene isječke. | Čeka provjeru prikaza | analysis.tsx · test_select_suggestions provjerava podatke uz testne prijedloge |
 | 12 | Odabrati jedan ili više isječaka. | Potvrđeno | clips.py, analysis.tsx · test_select_suggestions bira dva prijedloga u istoj transakciji |
-| 13 | Ručno prilagoditi početak i kraj. | Čeka | — |
-| 14 | Pretvoriti horizontalni video u vertikalni 9:16. | Čeka | — |
-| 15 | Ručno odrediti koji dio horizontalnog kadra ostaje vidljiv. | Čeka | — |
-| 16 | Dodati logo, tekst i druge podržane layere. | Čeka | — |
-| 17 | Dodati i stilizovati titlove. | Čeka | — |
-| 18 | Vidjeti interaktivni preview. | Čeka | — |
+| 13 | Ručno prilagoditi početak i kraj. | Potvrđeno | editor.tsx, editor.py · test_edit_reopen_overlay mijenja obje granice |
+| 14 | Pretvoriti horizontalni video u vertikalni 9:16. | Čeka render | graphics.py · geometrija |
+| 15 | Ručno odrediti koji dio horizontalnog kadra ostaje vidljiv. | Čeka izlazni kadar | editor.tsx, graphics.py · test_edit_reopen_overlay |
+| 16 | Dodati logo, tekst i druge podržane layere. | Djelimično | editor.py, graphics.py · testiran vremenski ograničen pravougaonik |
+| 17 | Dodati i stilizovati titlove. | Čeka render | graphics.py, editor.tsx · dostupne postavke titlova |
+| 18 | Vidjeti interaktivni preview. | Čeka browser test | editor.tsx · test_edit_reopen_overlay provjerava alfa kanal previewa |
 | 19 | Renderovati kratki testni preview. | Čeka | — |
 | 20 | Generisati finalni MP4. | Čeka | — |
-| 21 | Ponovo otvoriti projekat sa sačuvanim postavkama. | Čeka | — |
+| 21 | Ponovo otvoriti projekat sa sačuvanim postavkama. | Potvrđeno | editor.py, db.py · test_edit_reopen_overlay ponovo učitava spremljen projekat |
