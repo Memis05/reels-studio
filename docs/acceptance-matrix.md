@@ -1,6 +1,6 @@
 # Matrica prihvatanja
 
-**Potvrđeno 17 od 21 (81,0%).** Otvoreni su 5, 7, 9 i 10. Backend moduli u tabeli nalaze se u `apps/api/studio`, komponente u `apps/web/src`, a imenovani pytest testovi u `apps/api/tests`. Browser provjera je u `apps/web/tests/windows-smoke.mjs`. Evidencija testnih scenarija i uslova je u [testing.md](testing.md).
+**Potvrđeno 19 od 21 (90,5%).** Otvoreni su 9 i 10. Backend moduli u tabeli nalaze se u `apps/api/studio`, komponente u `apps/web/src`, a imenovani pytest testovi u `apps/api/tests`. Browser provjera je u `apps/web/tests/windows-smoke.mjs`. Evidencija testnih scenarija i uslova je u [testing.md](testing.md).
 
 | # | Kriterij | Status | Implementacija i dokaz |
 |---|---|---|---|
@@ -8,11 +8,11 @@
 | 2 | Kreirati projekat. | Potvrđeno | studio/api.py · test_roundtrip |
 | 3 | Učitati video od približno jednog sata. | Potvrđeno | studio/api.py, media.py · scripts/large-import-test.py, 3600 s, 2.147.536.475 B, SHA-256 i porast vršnog RSS-a 20,1 MiB |
 | 4 | Odabrati bosanski jezik. | Potvrđeno | speech.py, speech.tsx · test_options |
-| 5 | Testirati dostupne Whisper profile na kratkom segmentu. | Čeka model | speech.py, inference.py · sva 3 enginea instalirana, nijedan profil nema težine. test_real_installed_models preskočen. |
+| 5 | Testirati dostupne Whisper profile na kratkom segmentu. | Potvrđeno | speech.py, inference.py · test_real_installed_models obradio je govorni uzorak dostupnim Faster-Whisper Medium na CPU-u. |
 | 6 | Odabrati model za kompletnu transkripciju. | Potvrđeno | speech.tsx, speech.py · test_options sprema i ponovno čita svaki profil |
-| 7 | Dobiti i preuzeti SRT. | Djelimično | subtitles.py · test_srt potvrđuje izvoz; SRT iz stvarnog govora čeka model |
+| 7 | Dobiti i preuzeti SRT. | Potvrđeno | speech.py, subtitles.py · test_real_installed_models preuzeo je stvarni SRT sa dva segmenta govora, od 0,000 do 6,640 s. |
 | 8 | Pregledati i ispraviti titlove. | Potvrđeno | speech.tsx, subtitles.py · test_srt uvoz, izmjena i ponovno preuzimanje |
-| 9 | Poslati SRT Codex CLI-ju na analizu uz vlastitu ChatGPT prijavu i pristanak. | Čeka pristanak | analysis.py · test_consent blokira slanje, codex login status prijavljen |
+| 9 | Poslati SRT Codex CLI-ju na analizu uz vlastitu ChatGPT prijavu i pristanak. | U provjeri | analysis.py · odobreno slanje fiksnog testnog SRT-a putem postojeće ChatGPT prijave |
 | 10 | Dobiti stvarne prijedloge Reels isječaka sa naslovima i tačnim vremenskim oznakama. | Čeka live analizu | analysis.py · test_schema_grounding_dedupe provjerava shemu, kontekst i granice |
 | 11 | Pregledati predložene isječke. | Potvrđeno | analysis.tsx · windows-smoke.mjs pretražuje i reproducira testne prijedloge |
 | 12 | Odabrati jedan ili više isječaka. | Potvrđeno | clips.py, analysis.tsx · test_select_suggestions bira dva prijedloga u istoj transakciji |

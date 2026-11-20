@@ -1,6 +1,6 @@
 # Napredak
 
-**20. novembar 2026. · Faza 6 · 17/21 (81,0%) potvrđeno.** Završna lokalna instanca odgovorila je HTTP 200 na 127.0.0.1:8765. Za nastavak pogledati HANDOFF na kraju dokumenta.
+**20. novembar 2026. · Faza 6 · 19/21 (90,5%) potvrđeno.** Medium je dostupan kroz lokalni studio. U toku je završna provjera fiksnog odobrenog SRT-a kroz Codex i FFmpeg.
 
 ### Početno stanje
 
@@ -27,7 +27,11 @@ Početno stanje ed59e8a. Postoje dva zasebna komandna alata i korisni font, logo
 ## Faza 6 · Stabilizacija i stvarni preduslovi
 17/21 (81,0%). Provjeren kompletan Windows setup i pokretanje. Sedam formata, kompatibilna kopija za browser, audio-only render, obnavljanje i prekid poslova, automatski fajlovi titlova, word-level grafika i čuvanje odvojenih verzija. Instalirana su tri izolovana enginea. Sva četiri Python okruženja prolaze pip check. Učitavanje stvarnih ML biblioteka prolazi. CTranslate2 je prijavio 0 CUDA uređaja. WhisperX na ovom sistemu upozorava na nedostajuće TorchCodec DLL-ove za vlastiti dekoder; adapter prosljeđuje lokalno dekodiran audio niz. Bootstrap kontrola pregleda i završnog rendera prošla u Chromeu. Lokalna prijava je potvrđena. Backend 23 prošla, 3 preskočena, jedno upozorenje o zastarijevanju Starlette testnog transporta. Build i Ruff provjera prošli. Posljednji prethodni commit d03ee4d.
 
-## HANDOFF ZA NAREDNU SESIJU
+## Faza 6 · Stvarni govor i Medium
+
+Nakon korisničkog odobrenja posao `ca361305-14ba-4250-b652-230b53e35d98` preuzeo je Faster-Whisper Medium. Test `test_real_installed_models` prošao je poređenje i kompletnu transkripciju na CPU-u. Preuzeti SRT sadržavao je „Keep the original video” (0,000–1,720 s) i sljedeću rečenicu o projektu, titlovima i provjeri zvuka (1,720–6,640 s). Kriteriji 5 i 7 su potvrđeni. Korisnik je odobrio samo fiksni testni SRT o montaži. Prethodni commit 00bbdc1.
+
+## HANDOFF ZA NAREDNU SESIJU (prethodna sesija)
 
 Posljednji provjereni implementacijski commit je **03ba5b2**. Slijedi dokumentacijski commit koji zaključuje ovu evidenciju. Za tačan trenutni HEAD pokreni `git log -1 --oneline`. Implementacija po fazama:
 

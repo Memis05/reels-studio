@@ -100,3 +100,6 @@ def test_real_installed_models(client, tmp_path):
     assert len(comparisons) == len(available) and all(
         r.get("segments") and r.get("device") for r in comparisons
     )
+    for item in comparisons:
+        print(f"ASR {item['profile']} · {item['device']} · {item['elapsed']:.1f} s · {item['peak_bytes'] / 2**20:.1f} MiB")
+    print(result.text.strip())
