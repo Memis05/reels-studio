@@ -44,7 +44,8 @@ INSTRUCTIONS = (
     "original mora biti tačan postojeći tekst segmenta, proposed cijeli novi tekst segmenta, a "
     "reason kratko objašnjenje na bosanskom. Ako segment nema greške, izostavi ga."
 )
-BATCH = 120
+# A 60-minute lecture SRT is ~25-35k tokens: one call covers it. Split only beyond this.
+BATCH = 3000
 
 
 class Consent(BaseModel):
@@ -108,6 +109,7 @@ def clean(changes, rows):
 
 
 def perform(jid, pid, kind, args, ask=None):
+    ask_timeout = ask is None
     if ask is None:
         from .analysis import service
 
@@ -121,6 +123,7 @@ def perform(jid, pid, kind, args, ask=None):
             INSTRUCTIONS,
             {"segments": [{k: s[k] for k in ("id", "text")} for s in group]},
             SCHEMA,
+            **({"timeout": 1800} if ask_timeout else {}),
         )
         found.extend(clean(answer["changes"], group))
     return [("revision", v) for v in found]

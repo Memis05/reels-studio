@@ -65,6 +65,12 @@ def executable():
     return None
 
 
+def effort():
+    """Reasoning level for Codex calls; REELS_CODEX_EFFORT overrides the default 'high'."""
+    value = os.environ.get("REELS_CODEX_EFFORT", "high").strip().lower()
+    return value if value in {"minimal", "low", "medium", "high", "xhigh"} else "high"
+
+
 class CodexAnalysisService:
     def status(self):
         exe = executable()
@@ -94,7 +100,7 @@ class CodexAnalysisService:
                 message="Provjera Codex prijave nije uspjela.",
             )
 
-    def ask(self, instructions, payload, structure):
+    def ask(self, instructions, payload, structure, timeout=600):
         with tempfile.TemporaryDirectory(prefix="studio-analysis-") as temp:
             work = Path(temp)
             (work / "schema.json").write_text(db.pack(structure), "utf-8")
@@ -129,6 +135,8 @@ class CodexAnalysisService:
                     )
                     for arg in ("--disable", feature)
                 ],
+                "-c",
+                f'model_reasoning_effort="{effort()}"',
                 "-c",
                 "project_doc_max_bytes=0",
                 "-c",
@@ -167,7 +175,7 @@ class CodexAnalysisService:
                 capture_output=True,
                 cwd=work,
                 env=env,
-                timeout=600,
+                timeout=timeout,
             )
             if result.returncode:
                 lower = result.stderr.lower()
