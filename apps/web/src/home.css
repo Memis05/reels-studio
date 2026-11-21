@@ -1355,3 +1355,82 @@ body {
   color: var(--text-dim);
   margin: 6px 0;
 }
+
+/* ---------- AI model picker and transcript versions ---------- */
+.model-picker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.model-picker small {
+  flex-basis: 100%;
+  text-align: right;
+}
+.project-model {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--card-bg);
+}
+.project-model > span {
+  display: grid;
+}
+.project-model select,
+.model-picker select {
+  background: var(--card-bg);
+  border: 1px solid var(--hairline-strong);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.versions {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+  display: grid;
+  gap: 8px;
+}
+.versions li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--card-bg);
+}
+.versions li > span {
+  display: grid;
+}
+.versions li.active {
+  border-color: rgba(114, 204, 162, 0.5);
+}
+.compare-pick {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.compare-pick label {
+  display: grid;
+  gap: 4px;
+}
+.compare-list {
+  max-height: 480px;
+  overflow: auto;
+}
+.made-by {
+  display: block;
+  margin-top: -6px;
+}

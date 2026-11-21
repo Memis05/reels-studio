@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter
 from jsonschema import validate
 from pydantic import BaseModel, Field
-from . import db, subtitles, media
+from . import db, subtitles, media, settings
 from fastapi.responses import FileResponse
 from .jobs import enqueue, log
 
@@ -65,12 +65,6 @@ def executable():
     return None
 
 
-def effort():
-    """Reasoning level for Codex calls; REELS_CODEX_EFFORT overrides the default 'high'."""
-    value = os.environ.get("REELS_CODEX_EFFORT", "high").strip().lower()
-    return value if value in {"minimal", "low", "medium", "high", "xhigh"} else "high"
-
-
 class CodexAnalysisService:
     def status(self):
         exe = executable()
@@ -100,18 +94,14 @@ class CodexAnalysisService:
                 message="Provjera Codex prijave nije uspjela.",
             )
 
-    def ask(self, instructions, payload, structure, timeout=600):
+    def ask(self, instructions, payload, structure, timeout=600, model=None, effort=None):
         with tempfile.TemporaryDirectory(prefix="studio-analysis-") as temp:
             work = Path(temp)
             (work / "schema.json").write_text(db.pack(structure), "utf-8")
             command = [
                 executable(),
                 "exec",
-                *(
-                    ["--model", os.environ["REELS_CODEX_MODEL"]]
-                    if os.environ.get("REELS_CODEX_MODEL")
-                    else []
-                ),
+                *(["--model", model] if model else []),
                 "--ignore-user-config",
                 "--ignore-rules",
                 "--ephemeral",
@@ -135,8 +125,7 @@ class CodexAnalysisService:
                     )
                     for arg in ("--disable", feature)
                 ],
-                "-c",
-                f'model_reasoning_effort="{effort()}"',
+                *(["-c", f'model_reasoning_effort="{effort}"'] if effort else []),
                 "-c",
                 "project_doc_max_bytes=0",
                 "-c",
@@ -181,7 +170,7 @@ class CodexAnalysisService:
                 lower = result.stderr.lower()
                 if "model_not_found" in lower:
                     raise ValueError(
-                        "Model odabran u Codex CLI-ju nije dostupan ovoj prijavi. Ažurirajte CLI ili izaberite dostupan model kroz REELS_CODEX_MODEL."
+                        "Odabrani Codex model nije dostupan ovoj prijavi. Izaberite drugi model u Postavkama ili na projektu."
                     )
                 if any(
                     x in lower for x in ["usage limit", "rate limit", "quota", "429"]
@@ -230,6 +219,7 @@ def schedule(pid: str, opt: AnalysisOptions):
                 "analysis",
                 {
                     **opt.model_dump(),
+                    **settings.resolve(pid, conn),
                     "revision": subtitles.active(pid, conn).get("revision"),
                     "segments": [
                         {k: s[k] for k in ("id", "start", "end", "text")} for s in rows
@@ -328,6 +318,8 @@ def perform(jid, pid, kind, args):
                 "source_srt": source_srt(group),
             },
             SCHEMA,
+            model=args.get("model"),
+            effort=args.get("effort"),
         )
         valid = [
             v
@@ -342,6 +334,8 @@ def perform(jid, pid, kind, args):
                     "review": [{"index": j, **v} for j, v in enumerate(valid)],
                 },
                 VERIFY,
+                model=args.get("model"),
+                effort=args.get("effort"),
             )
             candidates.extend(
                 v for j, v in enumerate(valid) if j in checked["supported"]

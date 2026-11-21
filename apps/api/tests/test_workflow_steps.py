@@ -34,7 +34,10 @@ def test_review_cleaning_and_apply(client, project):
     records = review.perform(
         "job", pid, "review", {"segments": rows}, ask=lambda *_: answer
     )
-    assert [r[1]["segment"] for r in records] == [1]
+    assert [r[1]["segment"] for r in records if r[0] == "revision"] == [1]
+    version = next(r[1] for r in records if r[0] == "transcript")
+    assert version["source"] == "codex" and version["changes"] == 1
+    assert version["segments"][0]["text"] == "Dobro došli na predavanje."
     with db.tx(True) as conn:
         for kind, item in records:
             db.put(conn, pid, kind, item)
@@ -89,3 +92,41 @@ def test_gradient_and_bumpers_render(client, project, movie):
     assert item["meta"]["duration"] > 9.5
     assert (item["meta"]["width"], item["meta"]["height"]) == (270, 480)
     assert "00:00:07," in client.get(project + "/exports/" + jid + "?srt=true").text
+
+
+def test_versions_compare_and_activate(client, project):
+    pid = project.split("/")[-1]
+    assert client.put(project + "/subtitles", json={"srt": SRT}).is_success
+    rows = client.get(project).json()["transcript"][0]["segments"]
+    with db.tx(True) as conn:
+        db.put(conn, pid, "transcript", dict(id="w1", source="whisper", label="Faster-Whisper Medium", segments=rows))
+        better = [dict(r, text=r["text"] + "!") for r in rows]
+        db.put(conn, pid, "transcript", dict(id="c1", source="codex", label="Codex", segments=better))
+    assert client.post(project + "/versions/c1/activate").is_success
+    edited = next(d for d in client.get(project).json()["transcript"] if d["id"] == "edited")
+    assert edited["version"] == "c1" and edited["modified"] is False
+    assert edited["segments"][0]["text"].endswith("!")
+    assert client.delete(project + "/versions/c1").status_code == 400
+    assert client.put(project + "/subtitles", json={"segments": rows}).is_success
+    edited = next(d for d in client.get(project).json()["transcript"] if d["id"] == "edited")
+    assert edited["version"] == "c1" and edited["modified"] is True
+    assert client.delete(project + "/versions/w1").is_success
+    ids = {d["id"] for d in client.get(project).json()["transcript"]}
+    assert "w1" not in ids and "c1" in ids
+
+
+def test_ai_settings_global_and_project(client, project):
+    from studio import settings
+    pid = project.split("/")[-1]
+    assert client.put("/api/settings", json={"codex_model": "gpt-a", "codex_effort": "medium"}).is_success
+    assert client.put("/api/settings", json={"codex_effort": "ultra"}).status_code == 422
+    with db.tx() as conn:
+        assert settings.resolve(pid, conn) == {"model": "gpt-a", "effort": "medium"}
+    assert client.put(project + "/ai", json={"model": "gpt-b", "effort": "xhigh"}).is_success
+    with db.tx() as conn:
+        assert settings.resolve(pid, conn) == {"model": "gpt-b", "effort": "xhigh"}
+    assert client.put(project + "/ai", json={"model": None, "effort": None}).is_success
+    with db.tx() as conn:
+        assert settings.resolve(pid, conn)["model"] == "gpt-a"
+    data = client.get("/api/codex/models").json()
+    assert isinstance(data["models"], list) and data["settings"]["codex_model"] == "gpt-a"

@@ -14,7 +14,9 @@ from fastapi import APIRouter
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import db, subtitles
+import time
+
+from . import db, settings, subtitles
 from .jobs import enqueue, log
 
 router = APIRouter()
@@ -50,6 +52,9 @@ BATCH = 3000
 
 class Consent(BaseModel):
     consent: bool = False
+    # Optional one-off override; otherwise project -> global settings decide.
+    model: str | None = Field(default=None, max_length=120)
+    effort: settings.Effort | None = None
 
 
 @router.post("/api/projects/{pid}/review")
@@ -64,6 +69,7 @@ def schedule(pid: str, body: Consent):
         doc = subtitles.active(pid, conn)
         if not doc["segments"]:
             raise ValueError("Prvo generišite ili uvezite titlove.")
+        ai = settings.resolve(pid, conn)
         return {
             "id": enqueue(
                 conn,
@@ -71,10 +77,10 @@ def schedule(pid: str, body: Consent):
                 "review",
                 {
                     "revision": doc.get("revision"),
-                    "segments": [
-                        {k: s[k] for k in ("id", "start", "end", "text")}
-                        for s in doc["segments"]
-                    ],
+                    "base": doc.get("version"),
+                    "model": body.model or ai["model"],
+                    "effort": body.effort or ai["effort"],
+                    "segments": doc["segments"],
                 },
             )
         }
@@ -123,10 +129,30 @@ def perform(jid, pid, kind, args, ask=None):
             INSTRUCTIONS,
             {"segments": [{k: s[k] for k in ("id", "text")} for s in group]},
             SCHEMA,
-            **({"timeout": 1800} if ask_timeout else {}),
+            **(
+                {"timeout": 1800, "model": args.get("model"), "effort": args.get("effort")}
+                if ask_timeout
+                else {}
+            ),
         )
         found.extend(clean(answer["changes"], group))
-    return [("revision", v) for v in found]
+    changes = {v["segment"]: v["proposed"] for v in found}
+    segments = [retext(s, changes[s["id"]]) if s["id"] in changes else s for s in rows]
+    model = args.get("model") or "zadani model"
+    effort = args.get("effort") or "zadano"
+    version = {
+        "id": jid,
+        "source": "codex",
+        "profile": "codex",
+        "label": "Codex · " + model + " · " + effort,
+        "model": args.get("model"),
+        "effort": args.get("effort"),
+        "base": args.get("base"),
+        "changes": len(found),
+        "created": time.time(),
+        "segments": segments,
+    }
+    return [("revision", {**v, "version": jid}) for v in found] + [("transcript", version)]
 
 
 def retext(segment, text):
@@ -166,7 +192,9 @@ def apply(pid: str, body: Choice):
             )
         segments = subtitles.validate(list(rows.values()), meta["duration"])
         new = {
+            **({"version": doc["version"]} if "version" in doc else {}),
             "id": "edited",
+            "modified": True,
             "segments": segments,
             "revision": subtitles.artifacts(pid, segments),
         }
@@ -176,6 +204,51 @@ def apply(pid: str, body: Choice):
             )
         db.put(conn, pid, "transcript", new)
         return {"applied": applied}
+
+
+@router.post("/api/projects/{pid}/versions/{vid}/activate")
+def activate(pid: str, vid: str):
+    """Continue the workflow (highlights, reels) with this transcript version."""
+    if vid == "edited":
+        raise ValueError("Odaberite sačuvanu verziju.")
+    with db.tx(True) as conn:
+        meta = db.project(pid, conn)["media"]
+        item = next(
+            (v for v in db.entries(pid, "transcript", conn) if v["id"] == vid), None
+        )
+        if not item:
+            raise LookupError("Verzija nije pronađena.")
+        segments = subtitles.validate(item["segments"], meta["duration"])
+        doc = {
+            "id": "edited",
+            "version": vid,
+            "modified": False,
+            "segments": segments,
+            "revision": subtitles.artifacts(pid, segments),
+        }
+        if subtitles.active(pid, conn).get("revision") != doc["revision"]:
+            conn.execute(
+                "DELETE FROM entries WHERE project=? AND kind IN ('suggestion','revision')",
+                (pid,),
+            )
+        db.put(conn, pid, "transcript", doc)
+        return {"version": vid}
+
+
+@router.delete("/api/projects/{pid}/versions/{vid}")
+def remove_version(pid: str, vid: str):
+    with db.tx(True) as conn:
+        if vid == "edited" or subtitles.active(pid, conn).get("version") == vid:
+            raise ValueError("Aktivna verzija se ne može obrisati.")
+        conn.execute(
+            "DELETE FROM entries WHERE project=? AND kind='transcript' AND id=?",
+            (pid, vid),
+        )
+        conn.execute(
+            "DELETE FROM entries WHERE project=? AND kind='revision' AND json_extract(body,'$.version')=?",
+            (pid, vid),
+        )
+    return {"deleted": True}
 
 
 @router.delete("/api/projects/{pid}/review/{rid}")

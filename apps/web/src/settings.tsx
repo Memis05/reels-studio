@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api, useAction } from './api'
 import { Jobs } from './jobs'
 import { settingsSections } from './sidebar'
+import { ModelPicker, useCodexModels } from './aimodel'
 
 function read(key: string, fallback: string) {
   try {
@@ -50,7 +51,7 @@ export function Settings({
     <div className="set-page">
       <h1>{title}</h1>
       {section === 'ai' ? (
-        <AiAccount />
+        <AiAccount report={report} />
       ) : section === 'modeli' ? (
         <Models report={report} />
       ) : section === 'sistem' ? (
@@ -120,11 +121,52 @@ function Profile({ report }: { report: (s: string) => void }) {
   )
 }
 
-function AiAccount() {
+function AiAccount({ report }: { report: (s: string) => void }) {
   const q = useQuery({ queryKey: ['codex'], queryFn: () => api('/codex') })
   const s = q.data
+  const models = useCodexModels(),
+    act = useAction(report),
+    g = models.data?.settings
   return (
     <>
+      <div className="set-group">
+        <Row
+          label="Zadani AI model"
+          hint="Globalno za sve projekte. Svaki projekat ga može promijeniti."
+        >
+          {g && (
+            <ModelPicker
+              model={g.codex_model}
+              effort={g.codex_effort}
+              change={(codex_model, codex_effort) =>
+                act(
+                  () =>
+                    api('/settings', 'PUT', {
+                      codex_model,
+                      codex_effort: codex_effort || 'high',
+                    }),
+                  'Zadani model je sačuvan.',
+                )
+              }
+            />
+          )}
+        </Row>
+        <Row
+          label="Dostupni modeli"
+          hint={
+            (models.data?.models ?? []).map((m) => m.name).join(', ') ||
+            'Učitavanje kataloga…'
+          }
+        >
+          <button
+            onClick={() =>
+              act(() => api('/codex/models?refresh=true'), 'Katalog modela osvježen.')
+            }
+          >
+            Osvježi
+          </button>
+        </Row>
+      </div>
       <div className="set-group">
         <Row label="Codex CLI">
           <span className={'set-pill' + (s?.installed ? ' ok' : '')}>
@@ -147,7 +189,9 @@ function AiAccount() {
           sa vašom ChatGPT prijavom, pa se troši limit vaše pretplate. API
           ključevi se namjerno uklanjaju iz okruženja. Prijava:{' '}
           <code>npm install -g @openai/codex</code> pa <code>codex login</code>.
-          Model možete odabrati varijablom <code>REELS_CODEX_MODEL</code>.
+          Lista modela dolazi iz <code>codex debug models</code>, pa prikazuje
+          tačno ono što nudi vaša pretplata; nakon <code>codex update</code>{' '}
+          osvježite katalog.
         </p>
       </div>
     </>

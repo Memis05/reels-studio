@@ -176,8 +176,15 @@ def save(pid: str, payload: SubtitleEdit):
             else [s.model_dump() for s in payload.segments or []],
             meta["duration"],
         )
+        previous = active(pid, conn)
         doc = {"id": "edited", "segments": rows, "revision": artifacts(pid, rows)}
-        if active(pid, conn).get("revision") != doc["revision"]:
+        if previous.get("version"):
+            doc.update(
+                version=previous["version"],
+                modified=previous.get("modified", False)
+                or previous.get("revision") != doc["revision"],
+            )
+        if previous.get("revision") != doc["revision"]:
             conn.execute(
                 "DELETE FROM entries WHERE project=? AND kind='suggestion'", (pid,)
             )

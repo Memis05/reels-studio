@@ -385,11 +385,21 @@ function TranscriptPreview({ p, go }: { p: any; go?: (s: string) => void }) {
       </section>
     )
   const rows: any[] = edited.segments
+  const origin = p.transcript.find((d: any) => d.id === edited.version)
   const current = rows.find((s) => s.start <= time && s.end > time)
   return (
     <section className="panel">
       <div className="review-head">
-        <h2>Pregled titlova · {rows.length} segmenata</h2>
+        <div>
+          <h2>Pregled titlova · {rows.length} segmenata</h2>
+          <small className="made-by">
+            {origin
+              ? (origin.source === 'codex' ? 'Poboljšao: ' : 'Transkribovao: ') +
+                (origin.label || origin.profile)
+              : 'Uvezeni ili ručno uneseni titlovi'}
+            {edited.modified ? ' · ručno uređeno' : ''}
+          </small>
+        </div>
         {go && (
           <button className="primary" onClick={() => go('Revizija')}>
             Nastavi na reviziju →

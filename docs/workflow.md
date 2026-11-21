@@ -62,4 +62,32 @@ Revizija i prijedlozi koriste `codex exec` s korisnikovom **ChatGPT prijavom**. 
 2. **Stvarna AI revizija nije pokrenuta nad pravim govorom.** Shema, validacija i primjena su testirane lažnim Codex odgovorom. Stvarni poziv traži pristanak za slanje teksta, prema AGENTS.md. Prijedlog: pokrenuti reviziju na `apps/api/tests/fixtures/editing-example.srt` uz izričito odobrenje.
 3. **Font sa Google Fonts CDN-a.** Aplikacija je lokalna. Bez interneta UI prelazi na Segoe UI. Ako treba potpuno offline rad, Outfit 300 i 400 (`.woff2`) mogu se spakovati u `apps/web/public`. Licenca je OFL.
 4. **Svijetla tema.** Referenca ima Light, Dark i System, ali je cijeli UI pisan za tamnu paletu sa dosta fiksnih boja. Postavke zato zasad nude samo tamnu temu. Svijetla tema je zaseban zadatak: tokenizacija boja u `style.css`, `studio.css` i `editor.css`.
-5. **Model i trajanje revizije.** SRT predavanja od 60 minuta ima oko 25–35k tokena. Zato se šalje u **jednom** Codex pozivu: serije od najviše 3000 segmenata, timeout 30 minuta. Codex vraća samo izmjene. Model se bira varijablom `REELS_CODEX_MODEL`, a reasoning nivo varijablom `REELS_CODEX_EFFORT` (minimal, low, medium, high ili xhigh; zadano `high`). Ako limit pretplate prekine posao, ponovni pokušaj je moguć.
+5. **Model i trajanje revizije.** SRT predavanja od 60 minuta ima oko 25–35k tokena, pa ide u **jednom** Codex pozivu. Serije imaju najviše 3000 segmenata, a timeout je 30 minuta. Model i reasoning effort biraju se u aplikaciji (vidi ispod), ne kroz env varijable.
+6. **Katalog modela zavisi od verzije Codex CLI-ja.** Instalirani CLI 0.142.5 prijavljuje GPT-5.5, gpt-5.4, GPT-5.4-Mini, gpt-5.3-codex i gpt-5.2. Novije modele (npr. Sol, Terra, Astra) donosi tek `codex update`, nakon čega se u Postavkama klikne „Osvježi”.
+
+## Izbor AI modela i verzije transkripta (dopuna)
+
+### Model i effort
+
+- **Globalno.** Postavke → AI nalog → „Zadani AI model” (model + reasoning effort). Čuva se u `settings.json` u lokalnoj pohrani (`studio/settings.py`, `GET/PUT /api/settings`).
+- **Po projektu.** U koracima 2 i 3, „AI model za ovaj projekat”, s opcijom „Globalno · …” za nasljeđivanje. Čuva se kao `preferences/ai` (`PUT /api/projects/{id}/ai`).
+- **Prioritet.** Projekat ima prednost nad globalnom postavkom, a globalna nad zadanim modelom CLI-ja. Izabrani model i effort upisuju se u argumente posla, pa ponovni pokušaj koristi isti izbor.
+- **Katalog.** Dolazi iz `codex debug models` (`GET /api/codex/models`, keš 10 min, `?refresh=true`). Prikazuju se modeli s `visibility=list` i njihovi podržani effort nivoi. Lista zato uvijek odgovara pretplati i verziji CLI-ja.
+- **Env varijable.** `REELS_CODEX_MODEL` i `REELS_CODEX_EFFORT` više se ne koriste.
+
+### Verzije transkripta
+
+- **Whisper.** Svaka transkripcija je zasebna verzija sa `source: whisper` i `label` (npr. „Faster-Whisper Large-v3”). Korak 1 prikazuje „Transkribovao: …” ili „Poboljšao: …” i oznaku „ručno uređeno”.
+- **Codex.** Svako AI poboljšanje (korak 2, „Poboljšaj s AI (nova verzija)”) pravi **novu verziju** (`source: codex`, oznaka „Codex · model · effort”). Ona sadrži sve prihvaćene validne izmjene i čuva vremena riječi kad se broj riječi ne mijenja. Pojedinačni prijedlozi za trenutno aktivne titlove ostaju dostupni za prihvatanje jedan po jedan.
+- **Aktivni titlovi.** `transcript/edited` pamti iz koje verzije potiču (`version`) i jesu li ručno mijenjani (`modified`).
+- **Poređenje.** Panel „Verzije transkripta” poredi bilo koje dvije verzije ili verziju s aktivnim titlovima, kao diff po riječima segment po segment.
+- **Izbor verzije.** „Nastavi s ovom” (`POST /versions/{id}/activate`) postavlja verziju kao aktivne titlove za prijedloge, reels i export i briše stare prijedloge dijelova. Prije zamjene ručno uređenih titlova traži potvrdu.
+- **Brisanje.** „Obriši” uklanja neaktivnu verziju.
+
+### Provjere
+
+- `test_versions_compare_and_activate` i `test_ai_settings_global_and_project`.
+- Proširen `test_review_cleaning_and_apply`.
+- `windows-smoke.mjs`: poređenje, „Nastavi s ovom” i oznaka porijekla.
+- Backend: 33 prošlo, 2 preskočena zbog pristanka.
+- Build, `studio-smoke.mjs`.

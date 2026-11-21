@@ -85,3 +85,11 @@ Provjere:
 - `windows-smoke.mjs` i `studio-smoke.mjs` prošli.
 
 Otvoreno: direktna objava na mreže (developerski pristupi) i stvarni Codex poziv revizije (pristanak).
+
+## Izbor modela i verzije transkripta
+
+- Codex model i reasoning effort biraju se u Postavkama (globalno) i na svakom projektu. Lista dolazi iz `codex debug models`.
+- Svaka transkripcija i svako AI poboljšanje je zasebna verzija sa oznakom modela.
+- Verzije se mogu porediti i odabrati za nastavak.
+
+Provjere: 33 prošlo i 2 preskočena, build, oba smoke testa. Detalji su u [workflow.md](workflow.md).

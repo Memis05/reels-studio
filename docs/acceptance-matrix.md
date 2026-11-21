@@ -37,3 +37,5 @@
 | W5 | Kompletan transkript kao .docx i .txt. | Potvrđeno | review.py · test_transcript_documents |
 | W6 | Gradijent layer, intro i outro u finalnom MP4. | Potvrđeno | graphics.py, render.py · test_gradient_and_bumpers_render |
 | W7 | Direktna objava na društvene mreže. | Otvoreno | Blokirano developerskim pristupima platformi (docs/workflow.md). Zasad postoji priprema teksta i link za upload. |
+| W8 | Izbor Codex modela i effort-a globalno i po projektu, iz kataloga pretplate. | Potvrđeno | settings.py, aimodel.tsx · test_ai_settings_global_and_project |
+| W9 | Zasebne verzije transkripta (Whisper i Codex), poređenje i izbor verzije za nastavak. | Potvrđeno | review.py, aimodel.tsx · test_versions_compare_and_activate, windows-smoke.mjs |

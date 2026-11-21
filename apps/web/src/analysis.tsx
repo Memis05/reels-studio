@@ -3,6 +3,7 @@ import { useState, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, root, source, clock, useAction } from './api'
 import { Jobs } from './jobs'
+import { ProjectModel } from './aimodel'
 export function Suggestions({
   p,
   report,
@@ -74,6 +75,7 @@ export function Suggestions({
           Codex predlaže najbolje dijelove i naslove. Kratki formati su za
           Reels/TikTok/Shorts, a duži za YouTube ili Facebook video.
         </p>
+        <ProjectModel p={p} report={report} />
         <p>
           {status.data?.message ||
             String(status.error || 'Provjera Codex prijave…')}

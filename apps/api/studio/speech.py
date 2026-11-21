@@ -399,9 +399,24 @@ def perform(jid, pid, kind, args):
                 doc = {
                     **output,
                     "id": jid,
+                    "source": "whisper",
+                    "label": PROFILES[profile][0],
+                    "created": time.time(),
                     "revision": subtitles.artifacts(pid, output["segments"]),
                 }
-                return [("transcript", doc), ("transcript", {**doc, "id": "edited"})]
+                return [
+                    ("transcript", doc),
+                    (
+                        "transcript",
+                        {
+                            "id": "edited",
+                            "version": jid,
+                            "modified": False,
+                            "segments": doc["segments"],
+                            "revision": doc["revision"],
+                        },
+                    ),
+                ]
             text = " ".join(s["text"] for s in rows)
             results.append({**output, "text": text, **measure(args["reference"], text)})
     first = next((r["text"] for r in results if "text" in r), None)

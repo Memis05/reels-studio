@@ -137,6 +137,30 @@ with db.tx(True) as c:
   await btn('Prihvati sve').click()
   await expect(label('Tekst titla 2')).toHaveValue('Sačuvajte cijeli sadržaj.')
   console.log('PASS settings sub-navigation and AI subtitle review accept')
+  execFileSync(
+    py,
+    [
+      '-c',
+      `from studio import db, subtitles
+import sys, time
+with db.tx(True) as c:
+ rows = [dict(r, text=r["text"].replace("cijeli", "čitav")) for r in subtitles.active(sys.argv[1], c)["segments"]]
+ db.put(c,sys.argv[1],"transcript",dict(id="codex-v",source="codex",label="Codex · test-model · high",changes=1,created=time.time(),segments=rows))`,
+      pid,
+    ],
+    { env },
+  )
+  await page.reload()
+  await btn('2 Revizija titlova').click()
+  await expect(page.getByText('Codex · test-model · high').first()).toBeVisible()
+  await page.getByLabel('Druga verzija').selectOption('edited')
+  await expect(page.locator('.compare-list .d-add')).toHaveText('cijeli ')
+  page.once('dialog', (d) => d.accept())
+  await btn('Nastavi s ovom').click()
+  await expect(label('Tekst titla 2')).toHaveValue('Sačuvajte čitav sadržaj.')
+  await btn('1 Titlovi').click()
+  await expect(page.locator('.made-by')).toContainText('Poboljšao: Codex · test-model · high')
+  console.log('PASS transcript versions: compare, continue with chosen version, origin label')
   // Exercise candidate review independently from the separately gated real Codex call.
   execFileSync(
     py,

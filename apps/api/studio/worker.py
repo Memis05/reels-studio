@@ -50,10 +50,10 @@ def execute(jid):
                     "DELETE FROM entries WHERE project=? AND kind='suggestion'", (pid,)
                 )
             if kind == "review":
+                # The improved version is always kept; proposals only make sense
+                # against the exact text they were computed from.
                 if subtitles.active(pid, conn).get("revision") != args.get("revision"):
-                    raise ValueError(
-                        "Titlovi su promijenjeni tokom revizije. Pokrenite novu reviziju."
-                    )
+                    records = [r for r in records if r[0] != "revision"]
                 conn.execute(
                     "DELETE FROM entries WHERE project=? AND kind='revision'", (pid,)
                 )
