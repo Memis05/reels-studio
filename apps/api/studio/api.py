@@ -109,7 +109,7 @@ def projects():
             ).fetchone()
             p.update(
                 status=job[0] if job else None,
-                model=json.loads(job[1])["profile"] if job else None,
+                model=json.loads(job[1]).get("profile") if job else None,
             )
             items.append(p)
         return items

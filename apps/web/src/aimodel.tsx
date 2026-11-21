@@ -10,7 +10,10 @@ type Model = {
   default_effort: string | null
   efforts: string[]
 }
-const effortNames: Record<string, string> = {
+export const EFFORT_ORDER = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+export const byEffort = (a: string, b: string) =>
+  EFFORT_ORDER.indexOf(a) - EFFORT_ORDER.indexOf(b)
+export const effortNames: Record<string, string> = {
   minimal: 'Minimalno',
   low: 'Nisko',
   medium: 'Srednje',
@@ -47,7 +50,7 @@ export function ModelPicker({
   const q = useCodexModels()
   const models = q.data?.models ?? []
   const current = models.find((m) => m.id === model)
-  const efforts = current?.efforts.length ? current.efforts : ALL
+  const efforts = [...(current?.efforts.length ? current.efforts : ALL)].sort(byEffort)
   return (
     <div className="model-picker">
       <select

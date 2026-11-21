@@ -151,28 +151,33 @@ def stop():
         thread.join(15)
 
 
-def list_jobs(pid):
+def list_jobs(pid, everything=False):
+    """Jobs of one project, global jobs (pid None), or every job with its project name."""
     with db.tx() as conn:
-        return [
-            dict(r)
-            for r in conn.execute(
+        if everything:
+            rows = conn.execute(
+                "SELECT j.id,j.kind,j.status,j.started,j.ended,j.created,j.progress,j.log,p.name AS project_name "
+                "FROM jobs j LEFT JOIN projects p ON p.id=j.project ORDER BY j.created DESC LIMIT 200"
+            )
+        else:
+            rows = conn.execute(
                 "SELECT id,kind,status,started,ended,created,progress,log FROM jobs WHERE project IS ? ORDER BY created DESC",
                 (pid,),
             )
-        ]
+        return [dict(r) for r in rows]
 
 
 @router.get("/api/jobs")
-def jobs(pid: str | None = None):
-    return list_jobs(pid)
+def jobs(pid: str | None = None, all: bool = False):
+    return list_jobs(pid, all)
 
 
 @router.get("/api/events")
-async def events(request: Request, pid: str | None = None):
+async def events(request: Request, pid: str | None = None, all: bool = False):
     async def changes():
         last = None
         while not await request.is_disconnected():
-            value = db.pack(await asyncio.to_thread(list_jobs, pid))
+            value = db.pack(await asyncio.to_thread(list_jobs, pid, all))
             if value != last:
                 yield "data: " + value + "\n\n"
                 last = value

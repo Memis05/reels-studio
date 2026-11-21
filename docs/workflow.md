@@ -91,3 +91,10 @@ Revizija i prijedlozi koriste `codex exec` s korisnikovom **ChatGPT prijavom**. 
 - `windows-smoke.mjs`: poređenje, „Nastavi s ovom” i oznaka porijekla.
 - Backend: 33 prošlo, 2 preskočena zbog pristanka.
 - Build, `studio-smoke.mjs`.
+
+## Postavke · AI nalog i Poslovi (dopuna)
+
+- **Zadani AI model** i **Nivo razmišljanja** su zasebni redovi. Opis svakog reda je u tooltipu uz ikonicu (prikazuje se na hover i fokus tastaturom). Nivoi su sortirani: Nisko, Srednje, Visoko, Ekstra visoko, Maksimalno (ako ga model podržava).
+- **Dostupni modeli** se prikazuju kao tagovi koji se prelamaju. Dugme „Osvježi” ima fiksnu širinu od 96 px i ne prelama tekst.
+- **ChatGPT nalog.** „Prijavi se” pokreće službeni `codex login` (`POST /api/codex/login`), koji otvara ChatGPT prijavu u browseru. Status se automatski provjerava dok prijava traje. Ako se browser ne otvori, prikazuje se dugme „Otvori prijavu” s URL-om iz CLI-ja. Proces se gasi nakon 10 minuta. „Odjavi se” pokreće `codex logout`. Testovi nikad ne pokreću stvarnu prijavu ni odjavu, nego provjeravaju samo stanje (`GET /api/codex/login`).
+- **Poslovi.** Svaki posao je red sa nazivom, projektom, statusom, trajanjem, zadnjom linijom loga i progress barom. Boja bara prati status: plavo u toku, zeleno završeno, crveno greška. Dugmad su Prekini, Pokušaj ponovo i Detalji (log). Postavke prikazuju poslove svih projekata (`/api/events?all=true`, najviše 200), a stranice projekta samo poslove tog projekta.

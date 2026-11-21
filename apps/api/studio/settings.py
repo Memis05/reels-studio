@@ -93,6 +93,70 @@ def models(refresh: bool = False):
     return {"models": catalogue(refresh), "settings": load()}
 
 
+_login = {"proc": None, "url": None, "started": 0.0}
+
+
+def _read_login(proc):
+    import re
+
+    for line in proc.stdout:
+        found = re.search(r"https://\S+", line)
+        if found and not _login["url"]:
+            _login["url"] = found.group(0)
+
+
+@router.post("/api/codex/login")
+def login():
+    """Start the official `codex login` (ChatGPT sign-in in the browser)."""
+    from .analysis import executable
+
+    exe = executable()
+    if not exe:
+        raise ValueError("Codex CLI nije instaliran.")
+    proc = _login["proc"]
+    if proc and proc.poll() is None:
+        return {"pending": True, "url": _login["url"]}
+    proc = subprocess.Popen(
+        [exe, "login"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    _login.update(proc=proc, url=None, started=time.time())
+    threading.Thread(target=_read_login, args=(proc,), daemon=True).start()
+    for _ in range(30):
+        if _login["url"] or proc.poll() is not None:
+            break
+        time.sleep(0.1)
+    return {"pending": proc.poll() is None, "url": _login["url"]}
+
+
+@router.get("/api/codex/login")
+def login_state():
+    proc = _login["proc"]
+    pending = bool(proc and proc.poll() is None)
+    if pending and time.time() - _login["started"] > 600:
+        proc.kill()
+        pending = False
+    return {"pending": pending, "url": _login["url"] if pending else None}
+
+
+@router.post("/api/codex/logout")
+def logout():
+    from .analysis import executable
+
+    exe = executable()
+    if not exe:
+        raise ValueError("Codex CLI nije instaliran.")
+    subprocess.run([exe, "logout"], capture_output=True, timeout=30)
+    with _lock:
+        _cache.update(at=0.0, models=None)
+    return {"logged_out": True}
+
+
 class ProjectAI(BaseModel):
     model: str | None = Field(default=None, max_length=120)
     effort: Effort | None = None

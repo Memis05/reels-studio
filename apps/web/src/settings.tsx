@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { api, useAction } from './api'
 import { Jobs } from './jobs'
 import { settingsSections } from './sidebar'
-import { ModelPicker, useCodexModels } from './aimodel'
+import { byEffort, effortNames, useCodexModels } from './aimodel'
+import { CircleHelp } from 'lucide-react'
 
 function read(key: string, fallback: string) {
   try {
@@ -18,19 +19,38 @@ function write(key: string, value: string) {
   } catch {}
 }
 
+function Info({ text }: { text: string }) {
+  const id = React.useId()
+  return (
+    <span className="info">
+      <button type="button" aria-label="Više informacija" aria-describedby={id}>
+        <CircleHelp />
+      </button>
+      <span role="tooltip" id={id}>
+        {text}
+      </span>
+    </span>
+  )
+}
+
 function Row({
   label,
   hint,
+  info,
   children,
 }: {
   label: string
   hint?: React.ReactNode
+  info?: string
   children?: React.ReactNode
 }) {
   return (
     <div className="set-row">
       <div>
-        <strong>{label}</strong>
+        <strong className="set-label">
+          {label}
+          {info && <Info text={info} />}
+        </strong>
         {hint && <small>{hint}</small>}
       </div>
       <div className="set-value">{children}</div>
@@ -126,46 +146,103 @@ function AiAccount({ report }: { report: (s: string) => void }) {
   const s = q.data
   const models = useCodexModels(),
     act = useAction(report),
-    g = models.data?.settings
+    g = models.data?.settings,
+    list = models.data?.models ?? []
+  const loginState = useQuery({
+    queryKey: ['codex-login'],
+    queryFn: () => api('/codex/login'),
+    refetchInterval: (query) => (query.state.data?.pending ? 2000 : false),
+  })
+  const pending = !!loginState.data?.pending
+  // While the browser sign-in is open, keep re-checking the CLI login status.
+  React.useEffect(() => {
+    if (!pending) return
+    const t = setInterval(() => q.refetch(), 2500)
+    return () => clearInterval(t)
+  }, [pending])
+  const current = list.find((m) => m.id === g?.codex_model)
+  const efforts = [...(current?.efforts.length ? current.efforts : ['low', 'medium', 'high', 'xhigh'])].sort(byEffort)
+  const save = (patch: Record<string, string | null>) =>
+    act(
+      () => api('/settings', 'PUT', { ...g, ...patch }),
+      'Postavka je sačuvana.',
+    )
   return (
     <>
       <div className="set-group">
         <Row
           label="Zadani AI model"
-          hint="Globalno za sve projekte. Svaki projekat ga može promijeniti."
+          info="Koristi se za sve projekte, osim ako projekat ima vlastiti izbor."
         >
-          {g && (
-            <ModelPicker
-              model={g.codex_model}
-              effort={g.codex_effort}
-              change={(codex_model, codex_effort) =>
-                act(
-                  () =>
-                    api('/settings', 'PUT', {
-                      codex_model,
-                      codex_effort: codex_effort || 'high',
-                    }),
-                  'Zadani model je sačuvan.',
-                )
-              }
-            />
-          )}
+          <select
+            aria-label="Zadani AI model"
+            value={g?.codex_model ?? ''}
+            disabled={!g}
+            onChange={(e) => {
+              const id = e.target.value || null
+              const m = list.find((x) => x.id === id)
+              const effort =
+                m && !m.efforts.includes(g!.codex_effort)
+                  ? (m.default_effort ?? g!.codex_effort)
+                  : g!.codex_effort
+              save({ codex_model: id, codex_effort: effort })
+            }}
+          >
+            <option value="">Zadani model Codexa</option>
+            {list.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
         </Row>
         <Row
-          label="Dostupni modeli"
-          hint={
-            (models.data?.models ?? []).map((m) => m.name).join(', ') ||
-            'Učitavanje kataloga…'
-          }
+          label="Nivo razmišljanja"
+          info="Viši nivo daje temeljitiju obradu, ali traje duže i troši više limita."
         >
-          <button
-            onClick={() =>
-              act(() => api('/codex/models?refresh=true'), 'Katalog modela osvježen.')
-            }
+          <select
+            aria-label="Nivo razmišljanja"
+            value={g?.codex_effort ?? 'high'}
+            disabled={!g}
+            onChange={(e) => save({ codex_effort: e.target.value })}
           >
-            Osvježi
-          </button>
+            {efforts.map((v) => (
+              <option key={v} value={v}>
+                {effortNames[v] ?? v}
+              </option>
+            ))}
+          </select>
         </Row>
+        <div className="set-row set-row-wrap">
+          <div>
+            <strong>Dostupni modeli</strong>
+            <ul className="tags" aria-label="Dostupni modeli">
+              {list.length ? (
+                list.map((m) => (
+                  <li key={m.id} title={m.description}>
+                    {m.name}
+                  </li>
+                ))
+              ) : (
+                <li className="muted">
+                  {models.isFetching ? 'Učitavanje…' : 'Nema dostupnih modela'}
+                </li>
+              )}
+            </ul>
+          </div>
+          <div className="set-value set-fixed">
+            <button
+              onClick={() =>
+                act(
+                  () => api('/codex/models?refresh=true'),
+                  'Lista modela je osvježena.',
+                )
+              }
+            >
+              Osvježi
+            </button>
+          </div>
+        </div>
       </div>
       <div className="set-group">
         <Row label="Codex CLI">
@@ -173,25 +250,56 @@ function AiAccount({ report }: { report: (s: string) => void }) {
             {s ? (s.installed ? 'Instaliran' : 'Nije instaliran') : '…'}
           </span>
         </Row>
-        <Row label="ChatGPT prijava" hint={s?.message}>
-          <span className={'set-pill' + (s?.logged_in ? ' ok' : '')}>
-            {s ? (s.logged_in ? 'Prijavljeni' : 'Odjavljeni') : '…'}
-          </span>
-        </Row>
-        <Row label="Ponovo provjeri">
-          <button onClick={() => q.refetch()}>Provjeri</button>
+        <Row
+          label="ChatGPT nalog"
+          hint={
+            pending
+              ? 'Završite prijavu u otvorenom prozoru browsera.'
+              : s?.logged_in
+                ? 'Prijavljeni ste.'
+                : 'Niste prijavljeni.'
+          }
+        >
+          <div className="set-actions">
+            <span className={'set-pill' + (s?.logged_in ? ' ok' : '')}>
+              {s ? (s.logged_in ? 'Prijavljeni' : 'Odjavljeni') : '…'}
+            </span>
+            {pending && loginState.data?.url && (
+              <a className="button" href={loginState.data.url} target="_blank" rel="noreferrer">
+                Otvori prijavu
+              </a>
+            )}
+            {s?.logged_in ? (
+              <button
+                onClick={() =>
+                  confirm('Odjaviti ChatGPT nalog iz Codex CLI-ja?') &&
+                  act(() => api('/codex/logout', 'POST'), 'Odjavljeni ste.')
+                }
+              >
+                Odjavi se
+              </button>
+            ) : (
+              <button
+                className="primary"
+                disabled={!s?.installed || pending}
+                onClick={() =>
+                  act(
+                    () => api('/codex/login', 'POST'),
+                    'Prijava je otvorena u browseru.',
+                  )
+                }
+              >
+                {pending ? 'Čeka prijavu…' : 'Prijavi se'}
+              </button>
+            )}
+          </div>
         </Row>
       </div>
       <div className="set-group set-note">
         <strong>Kako se troši limit</strong>
         <p className="muted">
           Revizija titlova i prijedlozi dijelova pokreću <code>codex exec</code>{' '}
-          sa vašom ChatGPT prijavom, pa se troši limit vaše pretplate. API
-          ključevi se namjerno uklanjaju iz okruženja. Prijava:{' '}
-          <code>npm install -g @openai/codex</code> pa <code>codex login</code>.
-          Lista modela dolazi iz <code>codex debug models</code>, pa prikazuje
-          tačno ono što nudi vaša pretplata; nakon <code>codex update</code>{' '}
-          osvježite katalog.
+          sa vašom ChatGPT prijavom, pa se troši limit vaše pretplate.
         </p>
       </div>
     </>

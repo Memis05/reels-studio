@@ -128,5 +128,9 @@ def test_ai_settings_global_and_project(client, project):
     assert client.put(project + "/ai", json={"model": None, "effort": None}).is_success
     with db.tx() as conn:
         assert settings.resolve(pid, conn)["model"] == "gpt-a"
+    # Never start a real login/logout in tests: only the read-only login state.
+    assert client.get("/api/codex/login").json() == {"pending": False, "url": None}
+    everything = client.get("/api/jobs?all=true").json()
+    assert isinstance(everything, list)
     data = client.get("/api/codex/models").json()
     assert isinstance(data["models"], list) and data["settings"]["codex_model"] == "gpt-a"
