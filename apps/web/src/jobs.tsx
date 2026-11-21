@@ -11,6 +11,7 @@ const labels: Record<string, string> = {
   preview: 'Testni preview',
   render: 'Finalni MP4',
   analysis: 'AI analiza',
+  review: 'AI revizija titlova',
   download: 'Preuzimanje modela',
   transcribe: 'Transkripcija',
   compare: 'Poređenje',
@@ -83,7 +84,7 @@ export function Jobs({
               <button
                 onClick={() => {
                   if (
-                    j.kind === 'analysis' &&
+                    ['analysis', 'review'].includes(j.kind) &&
                     !confirm('Ponovo poslati tekst transkripta OpenAI servisu?')
                   )
                     return

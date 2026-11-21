@@ -121,30 +121,77 @@ export function Exports({
                   Otvori folder
                 </button>
                 <button onClick={() => batch([v.clip])}>Ponovi export</button>
-                <button
-                  onClick={() =>
-                    act(
-                      () =>
-                        navigator.clipboard.writeText(
-                          [
-                            v.title,
-                            v.social.youtube_description ||
-                              v.social.description,
-                          ]
-                            .filter(Boolean)
-                            .join('\n'),
-                        ),
-                      'Tekst kopiran.',
-                    )
-                  }
-                >
-                  Kopiraj naslov i opis
-                </button>
               </div>
+              {v.kind !== 'preview' && <Publish v={v} act={act} />}
             </article>
           )
         })}
       </div>
     </>
+  )
+}
+
+const platforms = [
+  {
+    id: 'instagram',
+    name: 'Instagram Reels',
+    upload: 'https://business.facebook.com/latest/reels_composer',
+    text: (s: any, title: string) => [s.instagram_description || s.description || title],
+  },
+  {
+    id: 'facebook',
+    name: 'Facebook Reels',
+    upload: 'https://business.facebook.com/latest/reels_composer',
+    text: (s: any, title: string) => [title, s.description],
+  },
+  {
+    id: 'youtube',
+    name: 'YouTube Shorts',
+    upload: 'https://www.youtube.com/upload',
+    text: (s: any, title: string) => [s.youtube_title || title, s.youtube_description || s.description],
+  },
+  {
+    id: 'tiktok',
+    name: 'TikTok',
+    upload: 'https://www.tiktok.com/upload',
+    text: (s: any, title: string) => [s.tiktok_description || s.description || title],
+  },
+]
+
+function Publish({ v, act }: { v: any; act: (f: () => Promise<unknown>, m?: string) => Promise<boolean> }) {
+  const social = v.social || {}
+  const tags = (social.hashtags || [])
+    .map((t: string) => (t.startsWith('#') ? t : '#' + t))
+    .join(' ')
+  return (
+    <details className="publish">
+      <summary>Objava na mrežama</summary>
+      <p className="muted">
+        Preuzmite MP4, otvorite stranicu za objavu i zalijepite pripremljeni
+        tekst. Direktna objava iz aplikacije zahtijeva poslovne API pristupe
+        platformi (vidi docs/workflow.md).
+      </p>
+      {platforms.map((pl) => {
+        const text = [...pl.text(social, v.title), tags].filter(Boolean).join('\n\n')
+        return (
+          <div key={pl.id} className="publish-row">
+            <strong>{pl.name}</strong>
+            <pre>{text}</pre>
+            <div className="row">
+              <button
+                onClick={() =>
+                  act(() => navigator.clipboard.writeText(text), 'Tekst za ' + pl.name + ' kopiran.')
+                }
+              >
+                Kopiraj tekst
+              </button>
+              <a className="button" href={pl.upload} target="_blank" rel="noreferrer">
+                Otvori objavu
+              </a>
+            </div>
+          </div>
+        )
+      })}
+    </details>
   )
 }

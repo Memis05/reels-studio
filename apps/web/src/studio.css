@@ -50,7 +50,7 @@
   background: var(--cs-accent);
   border-color: transparent;
   color: #fff;
-  font-weight: 600;
+  font-weight: 400;
 }
 .cs .cs-accent:hover {
   background: #7c4ef0;
@@ -92,7 +92,7 @@
 }
 .cs-crumb b {
   color: var(--cs-text);
-  font-weight: 500;
+  font-weight: 400;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -363,7 +363,7 @@
 }
 .cs-preset-sample {
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 400;
   padding: 0 6px;
   border-radius: 6px;
   background: #0b0c0f;
@@ -404,7 +404,7 @@
 }
 .cs-slider b {
   color: var(--cs-text);
-  font-weight: 500;
+  font-weight: 400;
 }
 .cs-slider input {
   accent-color: var(--cs-accent);
@@ -568,7 +568,7 @@
 }
 .cs-time b {
   color: var(--cs-text);
-  font-weight: 500;
+  font-weight: 400;
 }
 .cs-buttons {
   display: flex;

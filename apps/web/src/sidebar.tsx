@@ -17,6 +17,13 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  ArrowLeft,
+  SpellCheck,
+  UserRound,
+  Bot,
+  Cpu,
+  HardDrive,
+  ListChecks,
 } from 'lucide-react'
 import { api, source } from './api'
 import {
@@ -29,12 +36,24 @@ import {
   recency,
 } from './library'
 
+/** The five workflow steps, in order, plus the advanced word-level Caption Studio. */
 export const modules = [
-  ['Caption Studio', Captions],
-  ['Transkripcija', AudioLines],
-  ['AI prijedlozi', Sparkles],
-  ['Video editor', SlidersHorizontal],
-  ['Exporti', Film],
+  ['Transkripcija', 'Titlovi', AudioLines, 1],
+  ['Revizija', 'Revizija titlova', SpellCheck, 2],
+  ['AI prijedlozi', 'Transkript i prijedlozi', Sparkles, 3],
+  ['Video editor', 'Reels editor', SlidersHorizontal, 4],
+  ['Exporti', 'Export i objava', Film, 5],
+  ['Caption Studio', 'Caption Studio', Captions, 0],
+] as const
+export const pageTitle = (page: string) =>
+  modules.find((m) => m[0] === page)?.[1] ?? page
+
+export const settingsSections = [
+  ['profil', 'Profil', UserRound],
+  ['ai', 'AI nalog', Bot],
+  ['modeli', 'Modeli', Cpu],
+  ['sistem', 'Sistem', HardDrive],
+  ['poslovi', 'Poslovi', ListChecks],
 ] as const
 
 type Props = {
@@ -48,11 +67,15 @@ type Props = {
   home: () => void
   search: () => void
   hide: () => void
+  hidden: boolean
+  section: string
+  setSection: (s: string) => void
   ask: (r: DialogRequest) => void
   act: (action: () => Promise<unknown>, message?: string) => Promise<boolean>
 }
 
-const startTab = (p: Project) => (p.media ? 'Caption Studio' : 'Projekti')
+export const startTab = (p: Project) =>
+  !p.media ? 'Projekti' : p.status === 'done' ? 'Revizija' : 'Transkripcija'
 
 export function Sidebar(props: Props) {
   const { projects, folders, pid, page, current, go, open, ask, act } = props
@@ -103,8 +126,49 @@ export function Sidebar(props: Props) {
       </Menu>
     </li>
   )
+  if (page === 'Postavke')
+    return (
+      <aside className="sb" aria-label="Postavke" inert={props.hidden}>
+        <div className="sb-inner sb-settings">
+          <div className="sb-top">
+            <button
+              className="sb-icon"
+              aria-label="Nazad na početnu"
+              title="Nazad na početnu"
+              onClick={props.home}
+            >
+              <ArrowLeft />
+            </button>
+            <strong className="sb-title">Postavke</strong>
+            <button
+              className="sb-icon"
+              aria-label="Sakrij bočnu traku"
+              title="Sakrij bočnu traku (Ctrl+B)"
+              onClick={props.hide}
+            >
+              <PanelLeft />
+            </button>
+          </div>
+          <nav className="sb-nav" aria-label="Sekcije postavki">
+            {settingsSections.map(([id, label, Icon]) => (
+              <button
+                key={id}
+                aria-current={props.section === id ? 'page' : undefined}
+                onClick={() => props.setSection(id)}
+              >
+                <Icon /> {label}
+              </button>
+            ))}
+          </nav>
+          <button className="sb-back" onClick={props.home}>
+            Nazad na početnu
+          </button>
+        </div>
+      </aside>
+    )
   return (
-    <aside className="sb" aria-label="Bočna navigacija">
+    <aside className="sb" aria-label="Bočna navigacija" inert={props.hidden}>
+      <div className="sb-inner">
       <div className="sb-top">
         <span className="sb-logo" title="Reels Studio AI">
           <Clapperboard />
@@ -146,15 +210,15 @@ export function Sidebar(props: Props) {
           >
             <FolderOpen /> <span>{current.name}</span>
           </button>
-          {modules.map(([label, Icon]) => (
+          {modules.map(([key, label, Icon, step]) => (
             <button
-              key={label}
-              className="sb-sub"
-              aria-current={page === label ? 'page' : undefined}
+              key={key}
+              className={'sb-sub' + (step ? '' : ' sb-extra')}
+              aria-current={page === key ? 'page' : undefined}
               disabled={!current.media}
-              onClick={() => go(label)}
+              onClick={() => go(key)}
             >
-              <Icon /> {label}
+              {step ? <span className="sb-step">{step}</span> : <Icon />} {label}
             </button>
           ))}
         </nav>
@@ -256,6 +320,7 @@ export function Sidebar(props: Props) {
           <i aria-hidden="true">R</i> Lokalni studio
         </span>
         <span className="sb-online" title="Sve se obrađuje lokalno na ovom računaru" />
+      </div>
       </div>
     </aside>
   )

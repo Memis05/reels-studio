@@ -65,3 +65,23 @@ Backend `studio/timeline.py` dodaje keširani waveform, filmstrip i posluživanj
 Početna (`apps/web/src/home.tsx`, `home.css`) i bočna traka (`sidebar.tsx`) prate priložene reference: grafitne površine, glavni sadržaj kao zaobljena kartica, plavo-bakarni hero gradijent, centralni composer (Dodaj snimak, naziv projekta, spajalica, izbor foldera, „Kreiraj projekat“) koji se pri skrolanju lijepi uz vrh i sažima, izbor početnog modula (Caption Studio / Transkripcija / Pregled), pretraga projekata s filterima i mreža 9:16 kartica. Bočna traka: Početna, Pretraga (Ctrl+K), Postavke, moduli otvorenog projekta, Novi folder, folderi koji se šire, nedavno otvoreni projekti s menijem „…“ (Preimenuj, Dupliciraj, Premjesti u folder › podmeni, Obriši) i prekidač za sakrivanje (Ctrl+B, pamti se lokalno). Meniji imaju tastaturnu navigaciju, potvrde idu kroz modalni dijalog, obavijesti su plutajući toast.
 
 Backend `studio/library.py` i migracija `0002_library` dodaju foldere (kreiranje, preimenovanje, brisanje bez brisanja projekata), `PATCH /api/projects/{id}` (naziv, folder), `POST …/opened` (nedavno otvoreni) i `POST …/duplicate` (kopira folder projekta osim exporta i sve stavke osim exporta; aktivni poslovi blokiraju dupliciranje). Provjere: `test_library.py`, backend 29 testova (27 prošlo, 2 preskočena zbog pristanka), frontend build, `windows-smoke.mjs` i `studio-smoke.mjs` prošli u Chromeu s novim tokom kreiranja.
+
+## Tok u 5 koraka · font Outfit, animirani sidebar i postavke
+
+Detalji su u [workflow.md](workflow.md).
+
+- **UI:** font Outfit 300/400, animirano sakrivanje sidebara i nove postavke s podnavigacijom.
+- **Tok projekta:** projekat prolazi kroz pet koraka:
+  1. titlovi;
+  2. revizija (ručna ili Codex, s diffom i prihvatanjem pojedinačno ili sve odjednom);
+  3. .docx transkript i prijedlozi dijelova za Reels ili duži video;
+  4. Reels editor s gradijentom, introm i outrom;
+  5. export i priprema objave.
+
+Provjere:
+
+- backend: 31 prošlo, 2 preskočena zbog pristanka;
+- frontend build;
+- `windows-smoke.mjs` i `studio-smoke.mjs` prošli.
+
+Otvoreno: direktna objava na mreže (developerski pristupi) i stvarni Codex poziv revizije (pristanak).

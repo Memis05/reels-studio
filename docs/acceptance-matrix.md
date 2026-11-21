@@ -25,3 +25,15 @@
 | 19 | Renderovati kratki testni preview. | Potvrđeno | render.py · test_batch_preview_final provjerava testni MP4 od 5 s |
 | 20 | Generisati finalni MP4. | Potvrđeno | render.py, exports.tsx · test_batch_preview_final i windows-smoke.mjs provjeravaju H.264, AAC, yuv420p, 1080×1920 i trajanje |
 | 21 | Ponovo otvoriti projekat sa sačuvanim postavkama. | Potvrđeno | editor.py, db.py · test_edit_reopen_overlay ponovo učitava spremljen projekat |
+
+## Tok u 5 koraka (dopuna, 21. 11. 2026.)
+
+| # | Kriterij | Status | Dokaz |
+|---|---|---|---|
+| W1 | UI koristi Outfit samo u težinama 300 i 400. | Potvrđeno | index.html, style.css · `npm run build`; u CSS-u nema drugih težina |
+| W2 | Sidebar se animirano sakriva i prikazuje. | Potvrđeno | home.css, main.tsx · windows-smoke.mjs koristi uvijek montiran sidebar |
+| W3 | Postavke imaju podnavigaciju u sidebaru i dugme za povratak. | Potvrđeno | settings.tsx, sidebar.tsx · windows-smoke.mjs otvara Sistem i vraća se na početnu |
+| W4 | AI revizija titlova uz pristanak i pojedinačno ili skupno prihvatanje. | Djelimično | review.py, review.tsx · test_review_cleaning_and_apply i windows-smoke.mjs („Prihvati sve”). Stvarni Codex poziv još čeka pristanak. |
+| W5 | Kompletan transkript kao .docx i .txt. | Potvrđeno | review.py · test_transcript_documents |
+| W6 | Gradijent layer, intro i outro u finalnom MP4. | Potvrđeno | graphics.py, render.py · test_gradient_and_bumpers_render |
+| W7 | Direktna objava na društvene mreže. | Otvoreno | Blokirano developerskim pristupima platformi (docs/workflow.md). Zasad postoji priprema teksta i link za upload. |

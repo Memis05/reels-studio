@@ -202,7 +202,7 @@ def retry(jid: str, consent: bool = False):
         ).fetchone()
         if not row:
             raise ValueError("Posao nije dostupan za ponavljanje.")
-        if row["kind"] == "analysis" and not consent:
+        if row["kind"] in {"analysis", "review"} and not consent:
             raise ValueError("Za novo slanje potreban je pristanak.")
         return {
             "id": enqueue(conn, row["project"], row["kind"], json.loads(row["args"]))

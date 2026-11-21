@@ -89,7 +89,12 @@ try {
   await label('Naziv projekta').fill('Provjera montaže')
   await page.locator('input[type=file]').setInputFiles(fixture)
   await btn('Kreiraj projekat').click()
-  await btn('Transkripcija').click()
+  await btn('Postavke').click()
+  await btn('Sistem').click()
+  await expect(page.getByRole('heading', { name: 'Sistem' })).toBeVisible()
+  await btn('Nazad na početnu').first().click()
+  await page.getByRole('button', { name: /^Provjera montaže/ }).first().click()
+  await btn('1 Titlovi').click()
   await expect(
     page.getByRole('combobox', { name: 'Jezik', exact: true }),
   ).toHaveValue('bs')
@@ -97,6 +102,7 @@ try {
     .getByRole('combobox', { name: 'Model', exact: true })
     .selectOption('original')
   await btn('Sačuvaj izbor').click()
+  await btn('2 Revizija titlova').click()
   await label('Uvezi SRT').setInputFiles({
     name: 'govor.srt',
     mimeType: 'text/plain',
@@ -113,6 +119,24 @@ try {
     'PASS project, real upload, Bosnian, profile selection and edited subtitle download',
   )
   const pid = new URL(page.url()).hash.slice(1)
+  execFileSync(
+    py,
+    [
+      '-c',
+      `from studio import db
+import sys
+with db.tx(True) as c:
+ db.put(c,sys.argv[1],"revision",dict(id="r1",segment=2,start=3,end=6,original="Sačuvajte sadržaj.",proposed="Sačuvajte cijeli sadržaj.",reason="Test"))`,
+      pid,
+    ],
+    { env },
+  )
+  await page.reload()
+  await btn('2 Revizija titlova').click()
+  await expect(page.locator('.review-diff .d-add')).toHaveText('cijeli ')
+  await btn('Prihvati sve').click()
+  await expect(label('Tekst titla 2')).toHaveValue('Sačuvajte cijeli sadržaj.')
+  console.log('PASS settings sub-navigation and AI subtitle review accept')
   // Exercise candidate review independently from the separately gated real Codex call.
   execFileSync(
     py,
@@ -128,8 +152,8 @@ with db.tx(True) as c:
     { env },
   )
   await page.reload()
-  await btn('AI prijedlozi').click()
-  await expect(btn('Analiziraj za Reels')).toBeDisabled()
+  await btn('3 Transkript i prijedlozi').click()
+  await expect(btn('Predloži dijelove')).toBeDisabled()
   await label('Pretraži prijedloge').fill('prijedlog 1')
   await expect(page.locator('article')).toHaveCount(1)
   await btn('Reprodukuj').click()
@@ -208,7 +232,7 @@ with db.tx(True) as c:
   await expect
     .poll(() => page.locator('article video').evaluate((v) => v.videoHeight))
     .toBe(1920)
-  await btn('Video editor').click()
+  await btn('4 Reels editor').click()
   await btn('Generiši Reels').click()
   await expect(page.locator('article video')).toHaveCount(2, { timeout: 90000 })
   const final = await page.locator('article video').first().getAttribute('src')
@@ -258,7 +282,7 @@ with db.tx(True) as c:
   )
     throw Error('Pogrešan format')
   await page.reload()
-  await btn('Video editor').click()
+  await btn('4 Reels editor').click()
   await expect(label('Horizontalni kadar')).toHaveValue('0')
   await expect(label('Početak isječka (s)')).toHaveValue('0.5')
   await expect(

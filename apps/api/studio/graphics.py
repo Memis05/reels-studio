@@ -162,6 +162,10 @@ def overlay(pid, clip, rows, assets, t):
         size = (max(1, round(l["w"] * W)), max(1, round(l["h"] * H)))
         if l["type"] == "rect":
             tile = Image.new("RGBA", size, l["color"])
+        elif l["type"] == "gradient":
+            # Transparent at the top edge, full layer colour at the bottom; rotate to change direction.
+            tile = Image.new("RGBA", size, l["color"])
+            tile.putalpha(Image.linear_gradient("L").resize(size, Image.Resampling.BILINEAR))
         elif l["type"] == "image":
             with Image.open(db.folder(pid) / assets[l["asset"]]["file"]) as im:
                 im = ImageOps.contain(im, size, Image.Resampling.LANCZOS)

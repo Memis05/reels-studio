@@ -9,7 +9,7 @@ from fastapi import APIRouter
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from . import db, media, graphics, subtitles
-from .editor import Clip, check
+from .editor import Clip, check, bumper
 from .jobs import log, enqueue
 
 router = APIRouter()
@@ -232,9 +232,16 @@ def perform(jid, pid, kind, args):
             or abs(meta_out["duration"] - length) > max(0.2, 1 / fps + 0.04)
         ):
             raise ValueError("FFprobe provjera izlaznog snimka nije uspjela.")
+        if kind == "render" and (c.get("intro") or c.get("outro")):
+            log(jid, "Spajanje intro/outro dijelova", 0.99)
+            offset = attach_bumpers(work, pid, c, assets, fps)
+            meta_out = media.probe(work / "result.mp4")
+        else:
+            offset = 0
         (work / "result.srt").write_text(
             subtitles.serialize(
-                subtitles.relative(rows, c["start"], c["start"] + length), "srt"
+                shift(subtitles.relative(rows, c["start"], c["start"] + length), offset),
+                "srt",
             ),
             "utf-8",
         )
@@ -257,6 +264,64 @@ def perform(jid, pid, kind, args):
             ),
         )
     ]
+
+
+def shift(rows, offset):
+    if not offset:
+        return rows
+    return [
+        {
+            **s,
+            "start": s["start"] + offset,
+            "end": s["end"] + offset,
+            "words": [
+                {**w, "start": w["start"] + offset, "end": w["end"] + offset}
+                for w in s.get("words", [])
+            ],
+        }
+        for s in rows
+    ]
+
+
+def attach_bumpers(work, pid, c, assets, fps):
+    """Concatenate intro + rendered reel + outro, normalised to the reel's size, fps and audio.
+
+    Returns the intro duration so the sidecar SRT stays in sync.
+    """
+    W, H = c["width"], c["height"]
+    parts = [
+        bumper(pid, c["intro"], assets) if c.get("intro") else None,
+        work / "result.mp4",
+        bumper(pid, c["outro"], assets) if c.get("outro") else None,
+    ]
+    parts = [p for p in parts if p]
+    command = ["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-y"]
+    chains, labels = [], []
+    inputs = 0
+    for i, part in enumerate(parts):
+        info = media.probe(part)
+        command += ["-i", str(part)]
+        video_index = audio_index = inputs
+        inputs += 1
+        if not info["audio"]:
+            command += ["-f", "lavfi", "-t", str(info["duration"]), "-i", "anullsrc=r=48000:cl=stereo"]
+            audio_index = inputs
+            inputs += 1
+        chains.append(
+            f"[{video_index}:v:0]scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps={fps},format=yuv420p[v{i}]"
+        )
+        chains.append(f"[{audio_index}:a:0]aresample=48000,aformat=channel_layouts=stereo[a{i}]")
+        labels.append(f"[v{i}][a{i}]")
+    graph = ";".join(chains) + ";" + "".join(labels) + f"concat=n={len(parts)}:v=1:a=1[v][a]"
+    command += [
+        "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+        "-c:a", "aac", "-b:a", "160k", "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart", str(work / "joined.mp4"),
+    ]
+    media.run(command, timeout=3600)
+    (work / "joined.mp4").replace(work / "result.mp4")
+    return media.probe(parts[0])["duration"] if c.get("intro") else 0
 
 
 def artifact(pid, eid):

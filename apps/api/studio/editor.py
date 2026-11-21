@@ -43,7 +43,7 @@ class Captions(Style):
 
 class Layer(Style):
     id: str = Field(min_length=1, max_length=70)
-    type: Literal["text", "title", "lower", "image", "rect"]
+    type: Literal["text", "title", "lower", "image", "rect", "gradient"]
     h: Size = 0.13
     opacity: Unit = 1
     bgOpacity: Unit = 0
@@ -70,6 +70,18 @@ class Clip(BaseModel):
     captions: Captions = Field(default_factory=Captions)
     fps: float = Field(default=0, ge=0, le=120, allow_inf_nan=False)
     social: dict | None = None
+    intro: str | None = Field(default=None, max_length=70)
+    outro: str | None = Field(default=None, max_length=70)
+
+
+BUILTIN_OUTRO = "builtin:outro"
+
+
+def bumper(pid, value, assets):
+    """Path of an intro/outro clip: a project video asset or the bundled ReelsPipeline outro."""
+    if value == BUILTIN_OUTRO:
+        return Path(__file__).resolve().parents[3] / "ReelsPipeline" / "helpers" / "outro.mp4"
+    return db.folder(pid) / assets[value]["file"]
 
 
 def check(clip, pid, conn):
@@ -90,6 +102,9 @@ def check(clip, pid, conn):
             raise ValueError("Odaberite sliku iz biblioteke.")
         if layer.end is not None and layer.end <= layer.start:
             raise ValueError("Kraj layera mora biti poslije početka.")
+    for value in (clip.intro, clip.outro):
+        if value and value != BUILTIN_OUTRO and assets.get(value, {}).get("type") != "video":
+            raise ValueError("Intro i outro moraju biti video resursi projekta.")
     return clip.model_dump()
 
 
@@ -123,6 +138,9 @@ def save(pid: str, cid: str, clip: Clip):
 async def upload_asset(pid: str, name: str, request: Request):
     with db.tx() as conn:
         db.project(pid, conn)
+    ext = Path(name).suffix.lower()
+    if ext in VIDEO:
+        return await upload_video(pid, name, ext, request)
     data = bytearray()
     async for chunk in request.stream():
         if len(data) + len(chunk) > 24 * 1024 * 1024:
@@ -131,7 +149,6 @@ async def upload_asset(pid: str, name: str, request: Request):
     aid = db.uid()
     base = db.folder(pid)
     base.mkdir(parents=True, exist_ok=True)
-    ext = Path(name).suffix.lower()
     if ext in {".ttf", ".otf"}:
         try:
             ImageFont.truetype(io.BytesIO(data), 32)
@@ -151,6 +168,41 @@ async def upload_asset(pid: str, name: str, request: Request):
             raise ValueError("Odaberite valjanu PNG ili JPG sliku.")
         kind = "image"
     item = dict(id=aid, file=file, type=kind, name=Path(name).name)
+    with db.tx(True) as conn:
+        db.put(conn, pid, "asset", item)
+    return item
+
+
+VIDEO = {".mp4", ".mov", ".webm", ".mkv"}
+
+
+async def upload_video(pid, name, ext, request):
+    """Intro/outro clips stream to disk (up to 400 MB) and must contain a video stream."""
+    import asyncio
+    from . import media
+
+    aid = db.uid()
+    base = db.folder(pid)
+    base.mkdir(parents=True, exist_ok=True)
+    path = base / (aid + ext)
+    size = 0
+    try:
+        with path.open("xb") as dest:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > 400 * 1024 * 1024:
+                    raise ValueError("Najveća veličina intro/outro snimka je 400 MB.")
+                await asyncio.to_thread(dest.write, chunk)
+        meta = await asyncio.to_thread(media.probe, path)
+        if not meta.get("video"):
+            raise ValueError("Intro/outro mora sadržavati video.")
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    item = dict(
+        id=aid, file=path.name, type="video", name=Path(name).name,
+        duration=meta["duration"],
+    )
     with db.tx(True) as conn:
         db.put(conn, pid, "asset", item)
     return item

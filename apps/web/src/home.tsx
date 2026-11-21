@@ -20,11 +20,12 @@ import {
   projectMenu,
   recency,
 } from './library'
+import { startTab } from './sidebar'
 
 const ACCEPT = '.mp4,.mov,.mkv,.webm,.mp3,.wav,.m4a'
 const starts = [
-  ['Caption Studio', 'Titlovi riječ po riječ i render'],
-  ['Transkripcija', 'Prepoznavanje govora i SRT'],
+  ['Transkripcija', '1 · Titlovi cijelog snimka'],
+  ['Caption Studio', 'Caption Studio (napredno)'],
   ['Projekti', 'Pregled projekta'],
 ] as const
 const states: Record<string, string> = {
@@ -64,9 +65,9 @@ export function Home(props: Props) {
   const [folder, setFolder] = React.useState('')
   const [start, setStart] = React.useState<string>(() => {
     try {
-      return localStorage.getItem('home-start') || 'Caption Studio'
+      return localStorage.getItem('home-start') || 'Transkripcija'
     } catch {
-      return 'Caption Studio'
+      return 'Transkripcija'
     }
   })
   const [busy, setBusy] = React.useState('')
@@ -325,7 +326,7 @@ export function Home(props: Props) {
               <li key={p.id} className="tile">
                 <button
                   className="tile-open"
-                  onClick={() => open(p.id, p.media ? 'Caption Studio' : 'Projekti')}
+                  onClick={() => open(p.id, startTab(p))}
                 >
                   {p.media?.thumb ? (
                     <img src={source(p) + '?thumbnail=true'} alt="" loading="lazy" />

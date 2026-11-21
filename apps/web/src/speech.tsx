@@ -1,87 +1,17 @@
 import { Player } from './player'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { api, root, source, useAction } from './api'
+import { api, clock, root, source, useAction } from './api'
 import { Jobs } from './jobs'
-export function Settings({ report }: { report: (s: string) => void }) {
-  const q = useQuery({ queryKey: ['system'], queryFn: () => api('/system') }),
-    act = useAction(report),
-    s = q.data
-  if (!s) return <p>{String(q.error || 'Provjera hardvera i modela…')}</p>
-  return (
-    <>
-      <section className="panel">
-        <h2>Lokalno okruženje</h2>
-        <p>
-          {s.cpu} · {(s.ram / 2 ** 30).toFixed(1)} GB slobodnog RAM-a
-        </p>
-        <p>{s.gpu || 'NVIDIA GPU nije detektovan.'}</p>
-        <p>
-          FFmpeg · {s.ffmpeg || 'Nedostaje'}
-          <br />
-          FFprobe · {s.ffprobe || 'Nedostaje'}
-        </p>
-        <p>
-          WhisperX poravnanje ·{' '}
-          {s.aligners?.join(', ') || 'Nema lokalnih alignera'}
-          <br />
-          Razlikovanje govornika ·{' '}
-          {s.diarization ? 'Model instaliran' : 'Model nije instaliran'}
-        </p>
-        <small>Direktorij projekta</small>
-        <p>{s.storage}</p>
-      </section>
-      <section className="cards">
-        {s.profiles.map((m: any) => (
-          <article className="panel" key={m.id}>
-            <h3>{m.name}</h3>
-            <p>{m.available ? 'Spreman za obradu' : m.reason}</p>
-            <small>
-              {m.downloaded
-                ? (m.bytes / 1e9).toFixed(2) + ' GB na disku'
-                : 'Očekivano oko ' + m.estimated_gb + ' GB'}
-            </small>
-            <div className="row">
-              {m.managed ? (
-                <button
-                  onClick={() =>
-                    confirm('Ukloniti lokalne težine?') &&
-                    act(() => api('/models/' + m.id, 'DELETE'))
-                  }
-                >
-                  Ukloni model
-                </button>
-              ) : (
-                !m.downloaded && (
-                  <button
-                    disabled={!m.installed}
-                    onClick={() =>
-                      confirm('Preuzeti oko ' + m.estimated_gb + ' GB?') &&
-                      act(
-                        () =>
-                          api(
-                            '/models/' + m.id + '/download?confirm=true',
-                            'POST',
-                          ),
-                        'Preuzimanje je u redu.',
-                      )
-                    }
-                  >
-                    Preuzmi model
-                  </button>
-                )
-              )}
-            </div>
-          </article>
-        ))}
-      </section>
-      <Jobs report={report} />
-    </>
-  )
-}
 const defaults = {
   profile: 'medium',
-  language: 'bs',
+  language: (() => {
+    try {
+      return localStorage.getItem('default-language') || 'bs'
+    } catch {
+      return 'bs'
+    }
+  })(),
   device: 'auto',
   beam: 5,
   prompt: '',
@@ -91,7 +21,15 @@ const defaults = {
   duration: 60,
   reference: '',
 }
-export function Speech({ p, report }: { p: any; report: (s: string) => void }) {
+export function Speech({
+  p,
+  report,
+  go,
+}: {
+  p: any
+  report: (s: string) => void
+  go?: (s: string) => void
+}) {
   const [opt, set] = useState({
       ...defaults,
       ...p.preferences.find((v: any) => v.id === 'speech'),
@@ -250,16 +188,12 @@ export function Speech({ p, report }: { p: any; report: (s: string) => void }) {
           </div>
         ))}
       </section>
-      <SubtitleEditor
-        key={JSON.stringify(p.transcript)}
-        p={p}
-        report={report}
-      />
+      <TranscriptPreview p={p} go={go} />
       <Jobs pid={p.id} report={report} />
     </>
   )
 }
-function SubtitleEditor({
+export function SubtitleEditor({
   p,
   report,
 }: {
@@ -432,6 +366,60 @@ function SubtitleEditor({
             Izvorni AI rezultat · {v.profile}
           </a>
         ))}
+    </section>
+  )
+}
+
+function TranscriptPreview({ p, go }: { p: any; go?: (s: string) => void }) {
+  const edited = p.transcript.find((d: any) => d.id === 'edited'),
+    video = useRef<HTMLVideoElement>(null),
+    [time, setTime] = useState(0)
+  if (!edited)
+    return (
+      <section className="panel">
+        <h2>Pregled titlova</h2>
+        <p className="muted">
+          Pokrenite transkripciju cijelog snimka. Predavanje od 45–60 minuta
+          se obrađuje lokalno; napredak pratite ispod.
+        </p>
+      </section>
+    )
+  const rows: any[] = edited.segments
+  const current = rows.find((s) => s.start <= time && s.end > time)
+  return (
+    <section className="panel">
+      <div className="review-head">
+        <h2>Pregled titlova · {rows.length} segmenata</h2>
+        {go && (
+          <button className="primary" onClick={() => go('Revizija')}>
+            Nastavi na reviziju →
+          </button>
+        )}
+      </div>
+      <div className="preview-wrap">
+        <Player
+          project={p}
+          ref={video}
+          src={source(p)}
+          controls
+          className="source"
+          onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+        />
+        {current && <div className="preview-caption">{current.text}</div>}
+      </div>
+      <ol className="preview-list">
+        {rows.map((s) => (
+          <li key={s.id} className={s === current ? 'on' : undefined}>
+            <button
+              onClick={() => {
+                if (video.current) video.current.currentTime = s.start
+              }}
+            >
+              <span>{clock(s.start)}</span> {s.text}
+            </button>
+          </li>
+        ))}
+      </ol>
     </section>
   )
 }

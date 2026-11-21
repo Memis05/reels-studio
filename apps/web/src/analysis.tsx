@@ -47,7 +47,33 @@ export function Suggestions({
   return (
     <>
       <section className="panel">
-        <h2>Analiziraj za Reels</h2>
+        <h2>Kompletan transkript</h2>
+        <p className="muted">
+          Transkript se pravi iz trenutno uređenih titlova, grupisan u pasuse
+          sa vremenskim oznakama.
+        </p>
+        {p.transcript.some((d: any) => d.id === 'edited') ? (
+          <div className="row">
+            <a className="button primary" href={'/api' + root(p) + '/transcript.docx'} download>
+              Preuzmi .docx
+            </a>
+            <a className="button" href={'/api' + root(p) + '/transcript.txt'} download>
+              Preuzmi .txt
+            </a>
+            <a className="button" href={'/api' + root(p) + '/subtitles/srt'} download>
+              Preuzmi .srt
+            </a>
+          </div>
+        ) : (
+          <small>Prvo generišite i pregledajte titlove.</small>
+        )}
+      </section>
+      <section className="panel">
+        <h2>AI prijedlozi dijelova i naslova</h2>
+        <p className="muted">
+          Codex predlaže najbolje dijelove i naslove. Kratki formati su za
+          Reels/TikTok/Shorts, a duži za YouTube ili Facebook video.
+        </p>
         <p>
           {status.data?.message ||
             String(status.error || 'Provjera Codex prijave…')}
@@ -57,9 +83,13 @@ export function Suggestions({
             [15, 30],
             [30, 60],
             [60, 90],
+            [180, 600],
+            [300, 900],
           ].map((r) => (
             <button key={r[0]} onClick={() => setRange(r)}>
-              {r.join('–')} s
+              {r[1] > 120
+                ? 'Duži video ' + r[0] / 60 + '–' + r[1] / 60 + ' min'
+                : 'Reels ' + r.join('–') + ' s'}
             </button>
           ))}
         </div>
@@ -104,7 +134,7 @@ export function Suggestions({
               setConsent(false)
           }}
         >
-          Analiziraj za Reels
+          Predloži dijelove
         </button>
       </section>
       <div className="fields">

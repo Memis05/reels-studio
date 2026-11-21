@@ -81,6 +81,20 @@ function Color({
   )
 }
 function newLayer(type: string, asset?: string) {
+  if (type === 'gradient')
+    return {
+      ...baseLayer(type),
+      text: '',
+      x: 0,
+      y: 0.5,
+      w: 1,
+      h: 0.5,
+      color: '#000000',
+      opacity: 0.85,
+    }
+  return baseLayer(type, asset)
+}
+function baseLayer(type: string, asset?: string) {
   return {
     id: crypto.randomUUID(),
     type,
@@ -441,10 +455,10 @@ export function Editor({
         <section className="library panel">
           <h3>Biblioteka</h3>
           <label>
-            Slika, logo ili font
+            Slika, logo, font ili intro/outro video
             <input
               type="file"
-              accept=".jpg,.jpeg,.png,.ttf,.otf"
+              accept=".jpg,.jpeg,.png,.ttf,.otf,.mp4,.mov,.webm,.mkv"
               onChange={(e) => upload(e.target.files?.[0])}
             />
           </label>
@@ -462,6 +476,32 @@ export function Editor({
                 {v.name}
               </button>
             ))}
+          <h3>Intro i outro</h3>
+          {(['intro', 'outro'] as const).map((key) => (
+            <label key={key}>
+              {key === 'intro' ? 'Intro prije isječka' : 'Outro nakon isječka'}
+              <select
+                value={clip[key] || ''}
+                onChange={(e) => patch({ [key]: e.target.value || null })}
+              >
+                <option value="">Bez {key === 'intro' ? 'intra' : 'outra'}</option>
+                {key === 'outro' && (
+                  <option value="builtin:outro">ReelsPipeline outro</option>
+                )}
+                {p.asset
+                  .filter((v: Dict) => v.type === 'video')
+                  .map((v: Dict) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          ))}
+          <small>
+            Intro i outro se dodaju samo u finalni MP4; titlovi se iscrtavaju
+            preko isječka.
+          </small>
           <h3>Layeri</h3>
           <Menu
             name="Vrsta layera"
@@ -469,6 +509,7 @@ export function Editor({
             options={[
               ['text', 'Tekst'],
               ['rect', 'Pravougaonik'],
+              ['gradient', 'Gradijent (zatamnjenje)'],
               ['title', 'Naslov'],
               ['lower', 'Donja traka'],
             ]}
@@ -492,7 +533,11 @@ export function Editor({
               onClick={() => choose(l.id)}
             >
               {i + 1} ·{' '}
-              {l.type === 'image' ? 'Logo / slika' : l.text || 'Oblik'}
+              {l.type === 'image'
+                ? 'Logo / slika'
+                : l.type === 'gradient'
+                  ? 'Gradijent'
+                  : l.text || 'Oblik'}
             </button>
           ))}
           <h3>Predlošci</h3>
@@ -750,7 +795,9 @@ export function Editor({
                   />
                   Vidljivost
                 </label>
-                {layer && layer.type !== 'image' && layer.type !== 'rect' && (
+                {layer && layer.type !== 'image' &&
+                  layer.type !== 'rect' &&
+                  layer.type !== 'gradient' && (
                   <label>
                     Sadržaj layera
                     <textarea

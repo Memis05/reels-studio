@@ -122,6 +122,7 @@ def detail(pid: str):
         for kind in [
             "clip",
             "suggestion",
+            "revision",
             "preset",
             "asset",
             "transcript",

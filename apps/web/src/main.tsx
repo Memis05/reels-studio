@@ -8,19 +8,37 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import {
-  AudioLines,
   Upload,
-  MonitorPlay,
   Captions,
   PanelLeft,
 } from 'lucide-react'
 import { api, useAction, root, source, clock } from './api'
 import { DialogRequest, LibraryDialog, useLibrary } from './library'
-import { Sidebar } from './sidebar'
+import { Sidebar, modules, pageTitle } from './sidebar'
+import { Settings } from './settings'
 import { Home } from './home'
 import { Workspace } from './workspace'
 import './style.css'
 import './home.css'
+
+const stepHints: Record<number, string> = {
+  1: 'Generišite titlove za cijeli snimak i pregledajte ih.',
+  2: 'Uredite titlove ručno ili ih pošaljite na AI reviziju.',
+  3: 'Preuzmite transkript i dobijte prijedloge dijelova i naslova.',
+  4: 'Isijecite reelse, podesite kadar, layere, intro i outro.',
+  5: 'Renderujte finalni MP4 i pripremite objavu.',
+}
+function stepDone(p: any, step: number) {
+  const edited = p.transcript?.some((d: any) => d.id === 'edited')
+  return [
+    false,
+    edited,
+    edited && !p.revision?.length && p.transcript.length > 0,
+    p.suggestion?.length > 0 || p.clip?.length > 0,
+    p.clip?.length > 0,
+    p.export?.some((e: any) => e.kind === 'render'),
+  ][step]
+}
 
 function App() {
   const [pid, setPid] = useState(location.hash.slice(1)),
@@ -28,6 +46,7 @@ function App() {
     [notice, report] = useState(''),
     [busy, setBusy] = useState(false),
     [dialog, ask] = useState<DialogRequest | null>(null),
+    [section, setSection] = useState('profil'),
     [hidden, setHidden] = useState(() => {
       try {
         return localStorage.getItem('sidebar-hidden') === '1'
@@ -119,6 +138,7 @@ function App() {
     return () => clearTimeout(t)
   }, [notice])
   const isHome = page === 'Projekti' && !pid
+  const isSettings = page === 'Postavke'
   return (
     <div
       className={
@@ -127,14 +147,17 @@ function App() {
         (hidden ? ' sb-hidden' : '')
       }
     >
-      {!hidden && (
-        <Sidebar
+      <Sidebar
+          hidden={hidden}
+          section={section}
+          setSection={setSection}
           projects={projects.data ?? []}
           folders={folders.data ?? []}
           pid={pid}
           page={page}
           current={p}
           go={(label) => {
+            if (label === 'Postavke') setSection('profil')
             go(label)
             report('')
           }}
@@ -145,26 +168,25 @@ function App() {
           ask={ask}
           act={act}
         />
-      )}
-      <main className={isHome ? 'is-home' : undefined}>
-        {hidden && (
-          <button
+      <main className={isHome ? 'is-home' : isSettings ? 'is-settings' : undefined}>
+        <button
             className="sb-show"
+            tabIndex={hidden ? 0 : -1}
+            aria-hidden={!hidden}
             aria-label="Prikaži bočnu traku"
             title="Prikaži bočnu traku (Ctrl+B)"
             onClick={() => hide(false)}
           >
             <PanelLeft />
           </button>
-        )}
         <span className="local-badge" title="Sve se obrađuje lokalno na ovom računaru">
           <i /> Lokalni studio
         </span>
-        {page !== 'Caption Studio' && !isHome && (
+        {page !== 'Caption Studio' && !isHome && !isSettings && (
           <header>
             <div>
               <small>{pid && p ? p.name : 'Radni prostor'}</small>
-              <h1>{page === 'Projekti' && p ? 'Pregled projekta' : page}</h1>
+              <h1>{page === 'Projekti' && p ? 'Pregled projekta' : pageTitle(page)}</h1>
             </div>
           </header>
         )}
@@ -208,14 +230,26 @@ function App() {
                   {p.media.height} · {p.media.fps.toFixed(2)} fps ·{' '}
                   {[p.media.video, p.media.audio].filter(Boolean).join(' / ')}
                 </p>
-                <button className="primary" onClick={() => go('Caption Studio')}>
-                  <Captions /> Otvori Caption Studio
-                </button>{' '}
-                <button onClick={() => go('Transkripcija')}>
-                  <AudioLines /> Otvori transkripciju
-                </button>{' '}
-                <button onClick={() => go('Video editor')}>
-                  <MonitorPlay /> Otvori editor
+                <ol className="steps" aria-label="Tok rada">
+                  {modules
+                    .filter((m) => m[3])
+                    .map(([key, label, , step]) => {
+                      const done = stepDone(p, step)
+                      return (
+                        <li key={key} className={done ? 'done' : undefined}>
+                          <button onClick={() => go(key)}>
+                            <span className="step-n">{done ? '✓' : step}</span>
+                            <span>
+                              <strong>{label}</strong>
+                              <small>{stepHints[step]}</small>
+                            </span>
+                          </button>
+                        </li>
+                      )
+                    })}
+                </ol>
+                <button onClick={() => go('Caption Studio')}>
+                  <Captions /> Caption Studio (napredno)
                 </button>
               </>
             ) : (
@@ -244,7 +278,8 @@ function App() {
             )}
           </section>
         )}
-        {page !== 'Projekti' && (
+        {isSettings && <Settings section={section} report={report} />}
+        {page !== 'Projekti' && !isSettings && (
           <Workspace
             key={pid + page}
             page={page}

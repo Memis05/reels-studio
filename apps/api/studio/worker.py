@@ -26,6 +26,8 @@ def execute(jid):
             from .playback import perform
         elif kind == "analysis":
             from .analysis import perform
+        elif kind == "review":
+            from .review import perform
         elif kind in {"preview", "render"}:
             from .render import perform
         else:
@@ -46,6 +48,14 @@ def execute(jid):
                     )
                 conn.execute(
                     "DELETE FROM entries WHERE project=? AND kind='suggestion'", (pid,)
+                )
+            if kind == "review":
+                if subtitles.active(pid, conn).get("revision") != args.get("revision"):
+                    raise ValueError(
+                        "Titlovi su promijenjeni tokom revizije. Pokrenite novu reviziju."
+                    )
+                conn.execute(
+                    "DELETE FROM entries WHERE project=? AND kind='revision'", (pid,)
                 )
             if kind == "transcribe":
                 if subtitles.active(pid, conn).get("revision") != args.get(

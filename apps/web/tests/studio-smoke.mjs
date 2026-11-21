@@ -67,6 +67,7 @@ try {
   if (process.env.STUDIO_DEBUG) { page.on('console', (m) => console.log('console', m.text())); page.on('request', (r) => r.method() !== 'GET' && console.log('req', r.method(), r.url())); page.on('response', (r) => r.request().method() !== 'GET' && console.log('res', r.status(), r.url())) }
   await page.goto(address)
   await page.getByRole('list', { name: 'Svi projekti' }).getByText('Studio provjera').click()
+  await page.getByRole('button', { name: 'Caption Studio', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Caption Studio' })).toBeVisible()
   await expect(page.getByLabel('Tekst titla 1', { exact: true })).toHaveValue('Dobro došli u studio')
 
