@@ -14,7 +14,7 @@ from . import db, media
 
 router = APIRouter()
 BUCKETS = 1200
-FRAMES = 16
+FRAMES = 240
 
 
 def _meta(pid):
@@ -74,7 +74,7 @@ def waveform(pid: str):
     return {"duration": meta["duration"], "peaks": json.loads(cache.read_text("utf-8"))}
 
 
-def filmstrip(path, dest, duration, frames=FRAMES, height=90):
+def filmstrip(path, dest, duration, frames=FRAMES, height=54):
     tiles = []
     with tempfile.TemporaryDirectory() as temp:
         for i in range(frames):
@@ -123,7 +123,7 @@ def get_filmstrip(pid: str):
     meta = _meta(pid)
     if not meta["video"]:
         raise LookupError("Snimak nema video.")
-    dest = db.folder(pid) / (Path(meta["file"]).stem + ".strip.jpg")
+    dest = db.folder(pid) / (Path(meta["file"]).stem + f".strip{FRAMES}.jpg")
     if not dest.exists():
         filmstrip(db.folder(pid) / meta["file"], dest, meta["duration"])
     return FileResponse(dest, media_type="image/jpeg")

@@ -48,6 +48,7 @@ const STEPS = [
   ['highlights', Scissors, '4 · Highlights i reels', 'AI prijedlozi isječaka, layeri, intro/outro'],
   ['publish', Send, '5 · Objava', 'Generisani reelsi: Instagram, Facebook, TikTok, YouTube'],
 ] as const
+const FILM = 240 // frames in the server filmstrip (timeline.FRAMES)
 const JOB_NAMES: Record<string, string> = {
   transcribe: 'Titlovi',
   review: 'AI dorada',
@@ -1750,13 +1751,14 @@ function Timeline({
   const pps = fit * Math.pow(1.6, zoom)
   const width = Math.max(viewW - 24, duration * pps)
 
-  // Follow the playhead while playing.
+  // The playhead stays fixed in the centre; the content scrolls under it.
+  const pad = Math.round(viewW / 2)
+  const [scrollX, setScrollX] = useState(0)
   useEffect(() => {
     const el = scroller.current
-    if (!el || !playing) return
-    const x = time * pps
-    if (x < el.scrollLeft + 40 || x > el.scrollLeft + el.clientWidth - 80) el.scrollLeft = x - 120
-  }, [time, pps, playing])
+    if (!el || scrub.current || drag.current || rdrag.current) return
+    el.scrollLeft = time * pps
+  }, [time, pps, pad])
 
   const wave = useQuery({
     queryKey: ['waveform', p.id],
@@ -1835,7 +1837,7 @@ function Timeline({
 
   const fromEvent = (e: React.PointerEvent | React.MouseEvent) => {
     const el = scroller.current!
-    const x = e.clientX - el.getBoundingClientRect().left + el.scrollLeft - 12
+    const x = e.clientX - el.getBoundingClientRect().left + el.scrollLeft - pad
     return Math.max(0, Math.min(duration, x / pps))
   }
   const scrub = useRef(false)
@@ -1920,6 +1922,7 @@ function Timeline({
         <div
           className="cs-scroll"
           ref={scroller}
+          onScroll={(e) => setScrollX((e.target as HTMLElement).scrollLeft)}
           onWheel={(e) => {
             if (e.ctrlKey) {
               e.preventDefault()
@@ -1927,7 +1930,7 @@ function Timeline({
             }
           }}
         >
-          <div className="cs-inner" style={{ width: width + 24 }}>
+          <div className="cs-inner" style={{ width: width + 2 * pad }}>
             <div
               className="cs-ruler"
               onPointerDown={(e) => {
@@ -1939,7 +1942,7 @@ function Timeline({
               onPointerUp={() => (scrub.current = false)}
             >
               {ticks.map((t) => (
-                <span key={t} style={{ left: 12 + t * pps }}>
+                <span key={t} style={{ left: pad + t * pps }}>
                   {stamp(t, step < 1)}
                 </span>
               ))}
@@ -1957,7 +1960,7 @@ function Timeline({
                       (s.start <= time && time < s.end ? ' live' : '') +
                       (marks.has(s.id) ? ' ai' : '')
                     }
-                    style={{ left: 12 + s.start * pps, width: Math.max(3, w) }}
+                    style={{ left: pad + s.start * pps, width: Math.max(3, w) }}
                     title={s.text}
                     onPointerDown={(e) => onDown(e, s, 'move')}
                   >
@@ -1973,30 +1976,51 @@ function Timeline({
               <div
                 className="cs-track film"
                 onClick={(e) => seek(fromEvent(e))}
-                style={{
-                  backgroundImage: `url(/api/projects/${p.id}/filmstrip)`,
-                  backgroundSize: `${width}px 100%`,
-                  backgroundPosition: '12px 0',
-                }}
               >
+                {(() => {
+                  // Many small frames instead of one stretched image; only visible tiles render.
+                  const tw = 60
+                  const n = Math.ceil((duration * pps) / tw)
+                  const first = Math.max(0, Math.floor((scrollX - pad) / tw) - 2)
+                  const last = Math.min(n, Math.ceil((scrollX + viewW) / tw) + 2)
+                  const tiles = []
+                  for (let i = first; i < last; i++) {
+                    const tc = ((i + 0.5) * tw) / pps
+                    const f = Math.min(FILM - 1, Math.floor((tc / duration) * FILM))
+                    tiles.push(
+                      <i
+                        key={i}
+                        className="pe-frame"
+                        style={{
+                          left: pad + i * tw,
+                          width: Math.min(tw, duration * pps - i * tw),
+                          backgroundImage: `url(/api/projects/${p.id}/filmstrip)`,
+                          backgroundSize: `${FILM * tw}px 100%`,
+                          backgroundPosition: `${-f * tw}px 0`,
+                        }}
+                      />,
+                    )
+                  }
+                  return tiles
+                })()}
                 {rows
                   .filter((s) => s.id === selected)
                   .map((s) => (
                     <div
                       key={s.id}
                       className="cs-film-sel"
-                      style={{ left: 12 + s.start * pps, width: (s.end - s.start) * pps }}
+                      style={{ left: pad + s.start * pps, width: (s.end - s.start) * pps }}
                     />
                   ))}
               </div>
             )}
             <div className="cs-track audio" onClick={(e) => seek(fromEvent(e))}>
-              <canvas ref={canvas} style={{ left: 12, width }} />
+              <canvas ref={canvas} style={{ left: pad, width }} />
             </div>
             {range && (
               <div
                 className="pe-range-box"
-                style={{ left: 12 + range.start * pps, width: Math.max(4, (range.end - range.start) * pps) }}
+                style={{ left: pad + range.start * pps, width: Math.max(4, (range.end - range.start) * pps) }}
                 onPointerDown={(e) => rangeDown(e, 'm')}
                 onPointerMove={rangeMove}
                 onPointerUp={() => (rdrag.current = null)}
@@ -2009,7 +2033,7 @@ function Timeline({
                 <i className="r" aria-label="Kraj raspona" onPointerDown={(e) => rangeDown(e, 'r')} />
               </div>
             )}
-            <div className="cs-playhead" style={{ left: 12 + time * pps }}>
+            <div className="cs-playhead" style={{ left: pad + time * pps }}>
               <i />
               <em className="pe-pill">
                 {stamp(time)} / {stamp(duration, false)}

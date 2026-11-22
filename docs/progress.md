@@ -122,3 +122,11 @@ Provjere:
 - 2 nova testa u `test_workflow_steps.py`;
 - `npm run build`;
 - `windows-smoke.mjs` i `studio-smoke.mjs` su prilagođeni novom editoru i prolaze.
+
+### Dorada editora (22. 11. 2026)
+
+- **Uređivanje titla:** kartica odabranog titla više nema preklapanja. Riječi se prelamaju u koloni teksta, a početak i kraj su u dvije uredne kolone.
+- **AI dorada → „Odabrani titlovi”:** lista titlova s checkboxovima, pretragom, „Sve” i „Očisti”. Shift+klik označava niz.
+- **Timeline:** playhead je uvijek u centru, a sadržaj klizi ispod njega. Filmstrip ima 240 malih sličica (`timeline.FRAMES`) koje se slažu jedna do druge. Iscrtavaju se samo vidljive.
+
+Provjere: backend 35 prošlo i 2 preskočena, build, `windows-smoke.mjs` i `studio-smoke.mjs` prolaze.

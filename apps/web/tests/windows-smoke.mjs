@@ -166,7 +166,7 @@ with db.tx(True) as c:
   )
   await page.reload()
   await step('3 · AI dorada')
-  await expect(page.getByRole('radio', { name: 'Odabrani titl' })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Odabrani titlovi' })).toBeVisible()
   await expect(btn('Pošalji na AI doradu')).toBeDisabled()
   await expect(page.locator('.pe-proposals .d-add')).toHaveText('Čuvajte ')
   await page.locator('.pe-proposals').getByRole('button', { name: 'Odbaci' }).click()

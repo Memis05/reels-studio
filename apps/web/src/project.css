@@ -1121,3 +1121,110 @@
 .pe-panel .cs-card:not(.selected) .cs-chips {
   display: none;
 }
+
+/* Selected caption card: chips wrap in the text column, times sit in a clean 2-column row */
+.pe-panel .cs-card {
+  grid-template-columns: 18px minmax(0, 1fr) 28px;
+}
+.pe-panel .cs-card-main {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.pe-panel .cs-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pe-panel .cs-card textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.pe-panel .cs-card.selected .cs-card-side small {
+  display: none;
+}
+.pe-panel .cs-card-side small {
+  border: 0;
+  padding: 0;
+  white-space: nowrap;
+}
+.pe-panel .cs-card:not(.selected) {
+  grid-template-columns: 18px minmax(0, 1fr) 62px;
+}
+.pe-panel .cs-times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.pe-panel .cs-times label {
+  display: grid;
+  gap: 4px;
+  color: var(--pe-muted);
+  font-size: 11.5px;
+}
+.cs.pe .pe-panel .cs-times input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+}
+
+/* Filmstrip tiles */
+.pe .cs-track.film {
+  background: #111113;
+  overflow: hidden;
+}
+.pe-frame {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background-repeat: no-repeat;
+  border-right: 1px solid #0b0b0c;
+  pointer-events: none;
+}
+
+/* Caption picker for AI review */
+.pe-pick-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.pe-pick-head input {
+  flex: 1;
+  min-width: 0;
+}
+.pe-pick {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 300px;
+  overflow: auto;
+  border: 1px solid var(--pe-line2);
+  border-radius: 9px;
+}
+.pe-pick li label {
+  display: grid;
+  grid-template-columns: 16px 44px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--pe-line);
+  font-size: 12px;
+  cursor: pointer;
+}
+.pe-pick li:last-child label {
+  border-bottom: 0;
+}
+.pe-pick li.on label {
+  background: rgba(62, 198, 240, 0.08);
+}
+.pe-pick small {
+  color: var(--pe-muted);
+  font-variant-numeric: tabular-nums;
+  padding-top: 1px;
+}
+.pe-pick input {
+  margin: 2px 0 0;
+}
+.pe-pick label {
+  user-select: none;
+}

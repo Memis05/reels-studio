@@ -409,6 +409,9 @@ export function AiPanel({
   const { picker } = useAiModel(p, report)
   const [scope, setScope] = useState<'all' | 'range' | 'selected'>('all')
   const [consent, setConsent] = useState(false)
+  const [picked, setPicked] = useState<Set<number>>(() => new Set(selected != null ? [selected] : []))
+  const [query, setQuery] = useState('')
+  const last = React.useRef<number | null>(null)
   const job = useLatest(jobs, ['review'])
   const proposals: Dict[] = [...p.revision].sort((a, b) => a.start - b.start)
   const duration = p.media.duration
@@ -416,9 +419,7 @@ export function AiPanel({
     scope === 'all'
       ? null
       : scope === 'selected'
-        ? selected != null
-          ? [selected]
-          : []
+        ? rows.filter((s) => picked.has(s.id)).map((s) => s.id)
         : rows.filter((s) => range && s.end > range.start && s.start < range.end).map((s) => s.id)
   async function start() {
     if (!(await flush())) return
@@ -447,7 +448,7 @@ export function AiPanel({
           options={[
             ['all', 'Sve'],
             ['range', 'Raspon'],
-            ['selected', 'Odabrani titl'],
+            ['selected', 'Odabrani titlovi'],
           ]}
           onChange={(v) => {
             setScope(v)
@@ -455,9 +456,20 @@ export function AiPanel({
           }}
         />
         {scope === 'range' && <RangeFields range={range} setRange={setRange} duration={duration} />}
+        {scope === 'selected' && (
+          <CaptionPicker
+            rows={rows}
+            picked={picked}
+            setPicked={setPicked}
+            query={query}
+            setQuery={setQuery}
+            last={last}
+            seek={seek}
+          />
+        )}
         <small className="pe-hint">
           {ids === null ? rows.length : ids.length} titlova će biti poslano.
-          {scope === 'selected' && selected == null && ' Kliknite titl na timeline-u.'}
+          {scope === 'selected' && ' Shift+klik označava niz.'}
         </small>
       </Section>
       <label className="pe-check">
@@ -503,6 +515,66 @@ export function AiPanel({
       )}
       <VersionList p={p} report={report} />
     </div>
+  )
+}
+
+function CaptionPicker({
+  rows,
+  picked,
+  setPicked,
+  query,
+  setQuery,
+  last,
+  seek,
+}: {
+  rows: { id: number; start: number; text: string }[]
+  picked: Set<number>
+  setPicked: (s: Set<number>) => void
+  query: string
+  setQuery: (s: string) => void
+  last: React.MutableRefObject<number | null>
+  seek: (t: number) => void
+}) {
+  const q = query.trim().toLowerCase()
+  const shown = q ? rows.filter((r) => r.text.toLowerCase().includes(q)) : rows
+  function toggle(i: number, shift: boolean) {
+    const next = new Set(picked)
+    const on = !picked.has(shown[i].id)
+    const from = shift && last.current != null ? Math.min(last.current, i) : i
+    const to = shift && last.current != null ? Math.max(last.current, i) : i
+    for (let k = from; k <= to; k++) on ? next.add(shown[k].id) : next.delete(shown[k].id)
+    last.current = i
+    setPicked(next)
+  }
+  return (
+    <>
+      <div className="pe-pick-head">
+        <input placeholder="Pretraži titlove…" aria-label="Pretraži titlove za doradu" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <button className="pe-ghost sm" onClick={() => setPicked(new Set([...picked, ...shown.map((r) => r.id)]))}>
+          Sve
+        </button>
+        <button className="pe-ghost sm" onClick={() => setPicked(new Set())}>
+          Očisti
+        </button>
+      </div>
+      <ul className="pe-pick" aria-label="Titlovi za doradu">
+        {shown.map((r, i) => (
+          <li key={r.id} className={picked.has(r.id) ? 'on' : ''}>
+            <label
+              onClick={(e) => {
+                e.preventDefault()
+                toggle(i, e.shiftKey)
+                seek(r.start + 0.001)
+              }}
+            >
+              <input type="checkbox" readOnly checked={picked.has(r.id)} aria-label={'Titl ' + r.id} />
+              <small>{fmt(r.start)}</small>
+              <span>{r.text}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 

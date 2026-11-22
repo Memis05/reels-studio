@@ -13,7 +13,8 @@ def test_waveform_filmstrip_and_font(client, project):
     strip = client.get(project + "/filmstrip")
     assert strip.status_code == 200
     with Image.open(BytesIO(strip.content)) as im:
-        assert im.height == 90 and im.width >= 16 * 100
+        # 240 small frames so the timeline can tile them instead of stretching a few.
+        assert im.height == 54 and im.width >= 240 * 40
 
     font = client.get("/api/fonts/blinker")
     assert font.status_code == 200 and len(font.content) > 10000
