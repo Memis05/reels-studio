@@ -23,10 +23,39 @@ import {
   ZoomIn,
   ZoomOut,
   Eye,
+  Captions,
+  TextCursorInput,
+  Send,
+  Settings,
+  PanelLeft,
+  Check,
+  Loader2,
+  MoreHorizontal,
+  X,
+  Clapperboard,
 } from 'lucide-react'
 import { api, root, source } from './api'
 import { Player } from './player'
+import { Editor } from './editor'
+import { AiPanel, GeneratePanel, HighlightsPanel, Proposal, PublishPanel, Range } from './steps'
 import './studio.css'
+import './project.css'
+
+const STEPS = [
+  ['generate', Captions, '1 · Generiši titlove', 'Whisper model, cijeli video ili raspon'],
+  ['captions', TextCursorInput, '2 · Titlovi', 'Pregled, tekst i vrijeme svakog titla'],
+  ['ai', Sparkles, '3 · AI dorada', 'Pošalji titlove ili dio na AI poboljšanje'],
+  ['highlights', Scissors, '4 · Highlights i reels', 'AI prijedlozi isječaka, layeri, intro/outro'],
+  ['publish', Send, '5 · Objava', 'Generisani reelsi: Instagram, Facebook, TikTok, YouTube'],
+] as const
+const JOB_NAMES: Record<string, string> = {
+  transcribe: 'Titlovi',
+  review: 'AI dorada',
+  analysis: 'Highlights',
+  render: 'Render',
+  preview: 'Preview',
+  proxy: 'Proxy',
+}
 
 type Word = { start: number; end: number; word: string }
 type Seg = {
@@ -367,9 +396,9 @@ function StudioEditor({
   const hist = useHistory(normalise(edited?.segments))
   const { rows } = hist
   const [clip, setClip] = useState<Dict>(clip0)
-  const [tab, setTab] = useState<'captions' | 'style' | 'whisper' | 'export'>(
-    edited?.segments?.length ? 'captions' : 'whisper',
-  )
+  const [tab, setTab] = useState<string | null>(edited?.segments?.length ? 'captions' : 'generate')
+  const [range, setRange] = useState<Range>(null)
+  const [reelEditor, setReelEditor] = useState(false)
   const [selected, select] = useState<number | null>(null)
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -390,7 +419,7 @@ function StudioEditor({
     const next = normalise(edited.segments)
     lastSaved.current = JSON.stringify(next)
     hist.reset(next)
-    if (next.length) setTab((t) => (t === 'whisper' ? 'captions' : t))
+    if (next.length) setTab((t) => (t === 'generate' && !jobs.some((j) => j.kind === 'transcribe' && j.status === 'done') ? 'captions' : t))
   }, [edited?.revision])
 
   // Debounced autosave of subtitles.
@@ -615,100 +644,119 @@ function StudioEditor({
     }
   }
 
+  const proposals = useMemo(() => {
+    const m = new Map<number, Dict>()
+    for (const v of p.revision || []) m.set(v.segment, v)
+    return m
+  }, [p.revision])
+  const resolve = async (ids: string[], ok: boolean) => {
+    try {
+      if (ok) {
+        await flushRows()
+        await api(root(p) + '/review/apply', 'POST', { ids })
+      } else await Promise.all(ids.map((id) => api(root(p) + '/review/' + id, 'DELETE')))
+      client.invalidateQueries()
+    } catch (e) {
+      report(String(e))
+    }
+  }
+  const panelTitle: Record<string, string> = {
+    generate: '1 · Generiši titlove',
+    captions: '2 · Titlovi',
+    ai: '3 · AI dorada',
+    highlights: '4 · Highlights i reels',
+    publish: '5 · Reelsi i objava',
+    settings: 'Stil i postavke titlova',
+    export: 'Preuzmi cijeli video',
+  }
+  const openEditor = () => {
+    video.current?.pause()
+    setReelEditor(true)
+  }
+
   return (
-    <div className="cs">
-      <div className="cs-top">
-        <div className="cs-title">
-          <h1>Caption Studio</h1>
-          <span className="cs-crumb">
-            <button className="link" onClick={() => go('Projekti')}>
-              Projekti
-            </button>
-            <span>/</span>
-            <b>{media.name || p.name}</b>
-          </span>
+    <div className={'cs pe' + (tab ? '' : ' no-panel')}>
+      <header className="pe-top">
+        <div className="pe-top-l">
+          <button className="pe-icon" aria-label="Nazad na projekte" title="Nazad na projekte" onClick={() => go('Projekti')}>
+            <PanelLeft size={17} />
+          </button>
+          <h1 title={p.name}>{p.name}</h1>
         </div>
-        <div className="cs-top-actions">
+        <div className="pe-top-r">
           {running.map((j) => (
-            <span className="cs-job" key={j.id}>
+            <span className="pe-job" key={j.id}>
               <i style={{ width: Math.round((j.progress || 0) * 100) + '%' }} />
-              {j.kind === 'transcribe' ? 'Whisper' : j.kind === 'render' ? 'Render' : j.kind}{' '}
-              {Math.round((j.progress || 0) * 100)}%
+              {JOB_NAMES[j.kind] || j.kind} {Math.round((j.progress || 0) * 100)}%
             </span>
           ))}
-          <span className={'cs-save ' + saveState}>{status}</span>
-          <button className="cs-accent" onClick={() => setTab('export')}>
-            <Upload size={16} /> Export
+          <span className={'pe-icon pe-save ' + saveState} title={status} aria-label={status}>
+            {saveState === 'saving' || clipState === 'saving' ? <Loader2 size={16} className="pe-spin" /> : <Check size={16} />}
+          </span>
+          <button className="pe-icon" aria-label="Poništi" title="Poništi (Ctrl+Z)" onClick={hist.undo}>
+            <Undo2 size={16} />
+          </button>
+          <button className="pe-icon" aria-label="Ponovi" title="Ponovi (Ctrl+Shift+Z)" onClick={hist.redo}>
+            <Redo2 size={16} />
+          </button>
+          <button
+            className="pe-icon"
+            aria-label="Cijeli ekran"
+            title="Cijeli ekran"
+            onClick={() => video.current?.parentElement?.requestFullscreen?.()}
+          >
+            <Maximize2 size={16} />
+          </button>
+          <button className="pe-download" onClick={() => setTab('export')}>
+            <Download size={15} /> Download
+          </button>
+          <button
+            className={'pe-icon' + (exact ? ' on' : '')}
+            aria-label="Tačan render previewa"
+            title={exact ? 'Isključi tačan render previewa' : 'Tačan render previewa (isto kao MP4)'}
+            onClick={() => setExact(!exact)}
+          >
+            <MoreHorizontal size={17} />
           </button>
         </div>
-      </div>
+      </header>
 
-      <div className="cs-body">
-        <nav className="cs-rail" aria-label="Alati studija">
-          {(
-            [
-              ['captions', CaptionsIcon, 'Titlovi'],
-              ['style', Palette, 'Stil'],
-              ['whisper', AudioLines, 'Whisper'],
-              ['export', Film, 'Render'],
-            ] as const
-          ).map(([k, Icon, label]) => (
+      <div className="pe-main" inert={reelEditor}>
+        <nav className="pe-rail" aria-label="Koraci projekta">
+          <div className="pe-rail-group">
+            {STEPS.map(([k, Icon, label, hint]) => (
+              <button
+                key={k}
+                aria-label={label}
+                aria-pressed={tab === k}
+                className={tab === k ? 'on' : ''}
+                onClick={() => setTab(tab === k ? null : k)}
+              >
+                <Icon size={19} />
+                <span className="pe-tip" role="tooltip">
+                  <b>{label}</b>
+                  <small>{hint}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="pe-rail-group">
             <button
-              key={k}
-              title={label}
-              aria-label={label}
-              aria-pressed={tab === k}
-              className={tab === k ? 'on' : ''}
-              onClick={() => setTab(k)}
+              aria-label="Postavke titlova"
+              aria-pressed={tab === 'settings'}
+              className={tab === 'settings' ? 'on' : ''}
+              onClick={() => setTab(tab === 'settings' ? null : 'settings')}
             >
-              <Icon size={20} />
-              <small>{label}</small>
+              <Settings size={19} />
+              <span className="pe-tip" role="tooltip">
+                <b>Postavke titlova</b>
+                <small>Stil, raspored riječi, SRT</small>
+              </span>
             </button>
-          ))}
+          </div>
         </nav>
 
-        <section className="cs-side">
-          {tab === 'captions' && (
-            <CaptionList
-              rows={rows}
-              filter={filter}
-              setFilter={setFilter}
-              activeId={activeIndex >= 0 ? rows[activeIndex].id : null}
-              selected={selected}
-              select={select}
-              seek={seek}
-              editText={editText}
-              editWord={editWord}
-              updateSeg={updateSeg}
-              remove={remove}
-              add={add}
-              duration={duration}
-              openWhisper={() => setTab('whisper')}
-            />
-          )}
-          {tab === 'style' && (
-            <StylePanel clip={clip} setClip={setClip} cap={cap} setCap={setCap} media={media} p={p} />
-          )}
-          {tab === 'whisper' && (
-            <WhisperPanel
-              p={p}
-              rows={rows}
-              report={report}
-              jobs={jobs}
-              regroup={(n) => {
-                if (!rows.some((s) => s.words.length)) {
-                  report('Za preformatiranje trebaju vremena riječi iz Whispera.')
-                  return
-                }
-                hist.commit(regroup(rows, n))
-                report('Titlovi su preformatirani na najviše ' + n + ' riječi.')
-              }}
-            />
-          )}
-          {tab === 'export' && <ExportPanel p={p} clip={clip} jobs={jobs} render={render} />}
-        </section>
-
-        <section className="cs-stage-wrap">
+        <section className="pe-stage">
           <Stage
             p={p}
             clip={clip}
@@ -724,54 +772,104 @@ function StudioEditor({
             }}
             onSeeked={() => video.current && setTime(video.current.currentTime)}
           />
-          <div className="cs-transport">
-            <span className="cs-time">
-              <b>{stamp(time)}</b> / {stamp(duration)}
-            </span>
-            <div className="cs-buttons">
-              <button
-                aria-label="Prethodni titl"
-                onClick={() => {
-                  const prev = [...rows].reverse().find((s) => s.start < time - 0.2)
-                  seek(prev ? prev.start : 0)
-                }}
-              >
-                <SkipBack size={18} />
-              </button>
-              <button
-                className="cs-play"
-                aria-label={playing ? 'Pauza' : 'Reprodukuj'}
-                onClick={toggle}
-              >
-                {playing ? <Pause size={18} /> : <Play size={18} />}
-              </button>
-              <button
-                aria-label="Sljedeći titl"
-                onClick={() => {
-                  const next = rows.find((s) => s.start > time + 0.01)
-                  if (next) seek(next.start)
-                }}
-              >
-                <SkipForward size={18} />
-              </button>
-            </div>
-            <div className="cs-buttons">
-              <button
-                className={exact ? 'on' : ''}
-                title="Prikaži tačan render titla sa servera (isti kao u MP4)"
-                onClick={() => setExact(!exact)}
-              >
-                <Eye size={16} /> {exact ? 'Tačan render' : 'Brzi preview'}
-              </button>
-              <button
-                aria-label="Cijeli ekran"
-                onClick={() => video.current?.parentElement?.requestFullscreen?.()}
-              >
-                <Maximize2 size={16} />
-              </button>
-            </div>
-          </div>
+          <button className="pe-play" aria-label={playing ? 'Pauza' : 'Reprodukuj'} onClick={toggle}>
+            {playing ? <Pause size={17} /> : <Play size={17} />}
+          </button>
         </section>
+
+        {tab && (
+          <aside className="pe-panel" aria-label={panelTitle[tab]}>
+            <div className="pe-panel-head">
+              <strong>{panelTitle[tab]}</strong>
+              <button className="pe-icon" aria-label="Zatvori panel" onClick={() => setTab(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            {tab === 'generate' && (
+              <GeneratePanel
+                p={p}
+                jobs={jobs}
+                rows={rows}
+                range={range}
+                setRange={setRange}
+                report={report}
+                showCaptions={() => setTab('captions')}
+              />
+            )}
+            {tab === 'captions' && (
+              <CaptionList
+                rows={rows}
+                filter={filter}
+                setFilter={setFilter}
+                activeId={activeIndex >= 0 ? rows[activeIndex].id : null}
+                selected={selected}
+                select={select}
+                seek={seek}
+                editText={editText}
+                editWord={editWord}
+                updateSeg={updateSeg}
+                remove={remove}
+                add={add}
+                duration={duration}
+                openWhisper={() => setTab('generate')}
+                proposals={proposals}
+                resolve={resolve}
+              />
+            )}
+            {tab === 'ai' && (
+              <AiPanel
+                p={p}
+                jobs={jobs}
+                rows={rows}
+                range={range}
+                setRange={setRange}
+                selected={target}
+                report={report}
+                flush={flushRows}
+                seek={seek}
+              />
+            )}
+            {tab === 'highlights' && (
+              <HighlightsPanel
+                p={p}
+                jobs={jobs}
+                report={report}
+                flush={flushRows}
+                openEditor={openEditor}
+                preview={(r) => {
+                  setRange(r)
+                  if (r) {
+                    seek(r.start)
+                    video.current?.play().catch(() => {})
+                  }
+                }}
+              />
+            )}
+            {tab === 'publish' && <PublishPanel p={p} jobs={jobs} report={report} openEditor={openEditor} />}
+            {tab === 'settings' && (
+              <div className="pe-body">
+                <StylePanel clip={clip} setClip={setClip} cap={cap} setCap={setCap} media={media} p={p} />
+                <WhisperPanel
+                  p={p}
+                  report={report}
+                  regroup={(n) => {
+                    if (!rows.some((s) => s.words.length)) {
+                      report('Za preformatiranje trebaju vremena riječi iz Whispera.')
+                      return
+                    }
+                    hist.commit(regroup(rows, n))
+                    report('Titlovi su preformatirani na najviše ' + n + ' riječi.')
+                  }}
+                />
+              </div>
+            )}
+            {tab === 'export' && (
+              <div className="pe-body">
+                <ExportPanel p={p} clip={clip} jobs={jobs} render={render} />
+              </div>
+            )}
+          </aside>
+        )}
       </div>
 
       <Timeline
@@ -781,14 +879,44 @@ function StudioEditor({
         duration={duration}
         seek={seek}
         selected={target}
-        select={select}
+        select={(id) => {
+          select(id)
+          if (id != null && !tab) setTab('captions')
+        }}
         hist={hist}
         split={split}
         merge={merge}
         add={add}
         remove={() => remove(target)}
         playing={playing}
+        range={tab === 'generate' || tab === 'ai' || tab === 'highlights' ? range : null}
+        setRange={setRange}
+        marks={proposals}
       />
+
+      {reelEditor && (
+        <div className="pe-overlay" role="dialog" aria-label="Reels editor">
+          <div className="pe-overlay-head">
+            <strong>
+              <Clapperboard size={16} /> Reels editor
+            </strong>
+            <span className="pe-hint">Kadar, layeri (gradijent, tekst, logo), intro i outro</span>
+            <button className="pe-icon" aria-label="Zatvori reels editor" onClick={() => setReelEditor(false)}>
+              <X size={17} />
+            </button>
+          </div>
+          <div className="pe-overlay-body">
+            <Editor
+              p={p}
+              report={report}
+              go={() => {
+                setReelEditor(false)
+                setTab('publish')
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -808,8 +936,11 @@ function CaptionList(props: {
   add: () => void
   duration: number
   openWhisper: () => void
+  proposals: Map<number, Dict>
+  resolve: (ids: string[], ok: boolean) => void
 }) {
-  const { rows, activeId, selected } = props
+  const { rows, activeId, selected, proposals, resolve } = props
+  const [onlyAi, setOnlyAi] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (activeId == null || selected != null) return
@@ -842,13 +973,29 @@ function CaptionList(props: {
         />
         <span>{rows.length} titlova</span>
       </div>
+      {proposals.size > 0 && (
+        <div className="pe-ai-bar">
+          <Sparkles size={14} />
+          <span>
+            <b>{proposals.size}</b> AI poboljšanja
+          </span>
+          <button className={onlyAi ? 'on' : ''} onClick={() => setOnlyAi(!onlyAi)}>
+            {onlyAi ? 'Prikaži sve' : 'Samo s prijedlogom'}
+          </button>
+          <button className="pe-ok" onClick={() => resolve([...proposals.values()].map((v) => v.id), true)}>
+            <Check size={13} /> Prihvati sve
+          </button>
+        </div>
+      )}
       <div className="cs-list" ref={list}>
         {rows.map(
           (s, i) =>
-            (!q || s.text.toLowerCase().includes(q)) && (
+            (!q || s.text.toLowerCase().includes(q)) &&
+            (!onlyAi || proposals.has(s.id)) && (
               <CaptionCard
                 key={s.id}
                 {...props}
+                proposal={proposals.get(s.id)}
                 s={s}
                 n={i + 1}
                 active={s.id === activeId}
@@ -872,7 +1019,11 @@ function CaptionCard({
   editWord,
   updateSeg,
   remove,
+  proposal,
+  resolve,
 }: {
+  proposal?: Dict
+  resolve: (ids: string[], ok: boolean) => void
   s: Seg
   n: number
   active: boolean
@@ -891,7 +1042,7 @@ function CaptionCard({
   const [wordEdit, setWordEdit] = useState<number | null>(null)
   return (
     <article
-      className={'cs-card' + (selected ? ' selected' : '') + (active ? ' active' : '')}
+      className={'cs-card' + (selected ? ' selected' : '') + (active ? ' active' : '') + (proposal ? ' has-ai' : '')}
       data-active={active}
       onClick={() => {
         if (!selected) {
@@ -958,6 +1109,15 @@ function CaptionCard({
             }
           }}
         />
+        {proposal && proposal.original === s.text && (
+          <ul className="pe-inline-ai" onClick={(e) => e.stopPropagation()}>
+            <Proposal
+              v={proposal}
+              accept={() => resolve([proposal.id], true)}
+              reject={() => resolve([proposal.id], false)}
+            />
+          </ul>
+        )}
         {selected && (
           <div className="cs-times" onClick={(e) => e.stopPropagation()}>
             {(['start', 'end'] as const).map((k) => (
@@ -1196,103 +1356,17 @@ function StylePanel({
 
 function WhisperPanel({
   p,
-  rows,
   report,
-  jobs,
   regroup,
 }: {
   p: any
-  rows: Seg[]
   report: Report
-  jobs: Dict[]
   regroup: (n: number) => void
 }) {
-  const system = useQuery({ queryKey: ['system'], queryFn: () => api('/system') })
-  const pref = p.preferences.find((v: Dict) => v.id === 'speech') || {}
-  const [opt, set] = useState<Dict>({
-    profile: 'medium',
-    language: 'bs',
-    device: 'auto',
-    beam: 5,
-    prompt: '',
-    vad: true,
-    diarize: false,
-    start: 0,
-    duration: 60,
-    reference: '',
-    ...pref,
-  })
   const [maxWords, setMaxWords] = useState(4)
-  const job = jobs.find((j) => j.kind === 'transcribe' && ['queued', 'running'].includes(j.status))
-  const last = jobs.find((j) => j.kind === 'transcribe')
-  const profiles: Dict[] = system.data?.profiles || []
-  const chosen = profiles.find((m) => m.id === opt.profile)
-  async function start() {
-    if (rows.length && !confirm('Whisper će zamijeniti postojeće titlove novim prepoznavanjem. Nastaviti?'))
-      return
-    try {
-      await api(root(p) + '/speech', 'PUT', opt)
-      await api(root(p) + '/speech/transcribe', 'POST', opt)
-      report('Whisper titlovanje je pokrenuto. Titlovi će se pojaviti kada završi.')
-    } catch (e) {
-      report(String(e))
-    }
-  }
+  const client = useQueryClient()
   return (
     <div className="cs-style">
-      <h3>Automatsko titlovanje</h3>
-      <p className="cs-hint">
-        Whisper lokalno prepoznaje govor i pravi titlove sa vremenom svake riječi. Ništa se ne šalje na
-        internet.
-      </p>
-      <div className="cs-grid2">
-        <Field label="Model">
-          <select value={opt.profile} onChange={(e) => set({ ...opt, profile: e.target.value })}>
-            {(profiles.length
-              ? profiles.map((m) => [m.id, m.name + (m.available ? '' : ' (nedostupan)')])
-              : [['medium', 'Faster-Whisper Medium']]
-            ).map(([k, n]) => (
-              <option key={k} value={k}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Jezik">
-          <select value={opt.language} onChange={(e) => set({ ...opt, language: e.target.value })}>
-            <option value="bs">Bosanski</option>
-            <option value="hr">Hrvatski</option>
-            <option value="sr">Srpski</option>
-            <option value="en">Engleski</option>
-            <option value="auto">Automatski</option>
-          </select>
-        </Field>
-        <Field label="Uređaj">
-          <select value={opt.device} onChange={(e) => set({ ...opt, device: e.target.value })}>
-            <option value="auto">Automatski</option>
-            <option value="cpu">CPU</option>
-            <option value="cuda">CUDA GPU</option>
-          </select>
-        </Field>
-        <Field label="Beam size">
-          <input type="number" min={1} max={20} value={opt.beam} onChange={(e) => set({ ...opt, beam: +e.target.value })} />
-        </Field>
-      </div>
-      <Field label="Stručni termini / imena (pomaže prepoznavanju)">
-        <input value={opt.prompt} onChange={(e) => set({ ...opt, prompt: e.target.value })} />
-      </Field>
-      {chosen && !chosen.available && <p className="cs-warn">{chosen.reason} Model preuzmite u Postavkama.</p>}
-      <button className="cs-accent wide" disabled={!!job} onClick={start}>
-        <Wand2 size={16} /> {job ? 'Whisper radi…' : 'Pokreni Whisper titlovanje'}
-      </button>
-      {job && (
-        <div className="cs-progress">
-          <i style={{ width: Math.round((job.progress || 0) * 100) + '%' }} />
-          <span>{(job.log || '').split('\n').filter(Boolean).pop() || 'Čeka u redu…'}</span>
-        </div>
-      )}
-      {!job && last?.status === 'error' && <p className="cs-warn">{(last.log || '').slice(-300)}</p>}
-
       <h3>Raspored titlova</h3>
       <p className="cs-hint">
         Iz vremena riječi napravi kraće titlove, idealne za Reels i TikTok. Ponovo pravi listu titlova.
@@ -1313,6 +1387,7 @@ function WhisperPanel({
             if (!f) return
             try {
               await api(root(p) + '/subtitles', 'PUT', { srt: await f.text() })
+              await client.invalidateQueries({ queryKey: ['project', p.id] })
               report('Titlovi su uvezeni.')
             } catch (err) {
               report(String(err))
@@ -1631,7 +1706,13 @@ function Timeline({
   add,
   remove,
   playing,
+  range,
+  setRange,
+  marks,
 }: {
+  range: Range
+  setRange: (r: Range) => void
+  marks: Map<number, Dict>
   p: any
   rows: Seg[]
   time: number
@@ -1649,10 +1730,19 @@ function Timeline({
   const scroller = useRef<HTMLDivElement>(null)
   const [viewW, setViewW] = useState(800)
   const [zoom, setZoom] = useState(0) // 0 = fit whole video
+  const zoomed = useRef(false)
   useEffect(() => {
     const el = scroller.current
     if (!el) return
-    const ro = new ResizeObserver(() => setViewW(el.clientWidth))
+    const ro = new ResizeObserver(() => {
+      setViewW(el.clientWidth)
+      // Start zoomed so about a minute is visible, like a classic editor.
+      if (!zoomed.current && el.clientWidth > 100) {
+        zoomed.current = true
+        const fit = (el.clientWidth - 24) / duration
+        setZoom(Math.max(0, Math.min(14, Math.round(Math.log(el.clientWidth / 60 / fit) / Math.log(1.6)))))
+      }
+    })
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
@@ -1749,6 +1839,27 @@ function Timeline({
     return Math.max(0, Math.min(duration, x / pps))
   }
   const scrub = useRef(false)
+  const rdrag = useRef<{ kind: 'l' | 'r' | 'm'; x0: number; r: { start: number; end: number } } | null>(null)
+  function rangeDown(e: React.PointerEvent, kind: 'l' | 'r' | 'm') {
+    if (!range) return
+    e.stopPropagation()
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    rdrag.current = { kind, x0: e.clientX, r: range }
+  }
+  function rangeMove(e: React.PointerEvent) {
+    const d = rdrag.current
+    if (!d) return
+    const dt = (e.clientX - d.x0) / pps
+    let { start, end } = d.r
+    if (d.kind === 'l') start = Math.max(0, Math.min(end - 1, start + dt))
+    else if (d.kind === 'r') end = Math.min(duration, Math.max(start + 1, end + dt))
+    else {
+      const len = end - start
+      start = Math.max(0, Math.min(duration - len, start + dt))
+      end = start + len
+    }
+    setRange({ start: round3(start), end: round3(end) })
+  }
 
   return (
     <section className="cs-timeline">
@@ -1843,7 +1954,8 @@ function Timeline({
                     className={
                       'cs-block' +
                       (s.id === selected ? ' selected' : '') +
-                      (s.start <= time && time < s.end ? ' live' : '')
+                      (s.start <= time && time < s.end ? ' live' : '') +
+                      (marks.has(s.id) ? ' ai' : '')
                     }
                     style={{ left: 12 + s.start * pps, width: Math.max(3, w) }}
                     title={s.text}
@@ -1881,8 +1993,27 @@ function Timeline({
             <div className="cs-track audio" onClick={(e) => seek(fromEvent(e))}>
               <canvas ref={canvas} style={{ left: 12, width }} />
             </div>
+            {range && (
+              <div
+                className="pe-range-box"
+                style={{ left: 12 + range.start * pps, width: Math.max(4, (range.end - range.start) * pps) }}
+                onPointerDown={(e) => rangeDown(e, 'm')}
+                onPointerMove={rangeMove}
+                onPointerUp={() => (rdrag.current = null)}
+                title="Odabrani raspon · povucite rubove"
+              >
+                <i className="l" aria-label="Početak raspona" onPointerDown={(e) => rangeDown(e, 'l')} />
+                <span>
+                  {stamp(range.start, false)} – {stamp(range.end, false)}
+                </span>
+                <i className="r" aria-label="Kraj raspona" onPointerDown={(e) => rangeDown(e, 'r')} />
+              </div>
+            )}
             <div className="cs-playhead" style={{ left: 12 + time * pps }}>
               <i />
+              <em className="pe-pill">
+                {stamp(time)} / {stamp(duration, false)}
+              </em>
             </div>
           </div>
         </div>

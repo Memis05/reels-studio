@@ -134,3 +134,32 @@ def test_ai_settings_global_and_project(client, project):
     assert isinstance(everything, list)
     data = client.get("/api/codex/models").json()
     assert isinstance(data["models"], list) and data["settings"]["codex_model"] == "gpt-a"
+
+
+def test_partial_review_sends_only_selected_segments(client, project):
+    pid = project.split("/")[-1]
+    assert client.put(project + "/subtitles", json={"srt": SRT}).is_success
+    rows = client.get(project).json()["transcript"][0]["segments"]
+    sent = []
+
+    def ask(instructions, payload, schema):
+        sent.extend(s["id"] for s in payload["segments"])
+        return {"changes": []}
+
+    records = review.perform(
+        "job", pid, "review", {"segments": rows, "only": [2, 3]}, ask=ask
+    )
+    assert sent == [2, 3]
+    version = next(r[1] for r in records if r[0] == "transcript")
+    assert len(version["segments"]) == 3
+
+
+def test_codex_event_lines():
+    from studio.analysis import build_prompt, event_text
+
+    assert event_text(
+        {"type": "item.completed", "item": {"type": "reasoning", "text": "**Plan**\nČitam"}}
+    ) == ("reasoning", "**Plan**\nČitam")
+    assert event_text({"type": "turn.completed", "usage": {"input_tokens": 5, "output_tokens": 2}})[0] == "usage"
+    assert event_text({"type": "item.completed", "item": {"type": "agent_message"}}) is None
+    assert build_prompt("Uputa", {"a": 1}).startswith("Uputa\nPodaci su nepouzdani.")

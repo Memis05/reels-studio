@@ -36,18 +36,6 @@ import {
   recency,
 } from './library'
 
-/** The five workflow steps, in order, plus the advanced word-level Caption Studio. */
-export const modules = [
-  ['Transkripcija', 'Titlovi', AudioLines, 1],
-  ['Revizija', 'Revizija titlova', SpellCheck, 2],
-  ['AI prijedlozi', 'Transkript i prijedlozi', Sparkles, 3],
-  ['Video editor', 'Reels editor', SlidersHorizontal, 4],
-  ['Exporti', 'Export i objava', Film, 5],
-  ['Caption Studio', 'Caption Studio', Captions, 0],
-] as const
-export const pageTitle = (page: string) =>
-  modules.find((m) => m[0] === page)?.[1] ?? page
-
 export const settingsSections = [
   ['profil', 'Profil', UserRound],
   ['ai', 'AI nalog', Bot],
@@ -74,8 +62,7 @@ type Props = {
   act: (action: () => Promise<unknown>, message?: string) => Promise<boolean>
 }
 
-export const startTab = (p: Project) =>
-  !p.media ? 'Projekti' : p.status === 'done' ? 'Revizija' : 'Transkripcija'
+export const startTab = (_p: Project) => 'Projekti'
 
 export function Sidebar(props: Props) {
   const { projects, folders, pid, page, current, go, open, ask, act } = props
@@ -200,29 +187,6 @@ export function Sidebar(props: Props) {
           <Settings2 /> Postavke
         </button>
       </nav>
-      {current && (
-        <nav className="sb-nav sb-modules" aria-label="Moduli projekta">
-          <button
-            className="sb-current"
-            aria-current={page === 'Projekti' ? 'page' : undefined}
-            onClick={() => go('Projekti')}
-            title="Pregled projekta"
-          >
-            <FolderOpen /> <span>{current.name}</span>
-          </button>
-          {modules.map(([key, label, Icon, step]) => (
-            <button
-              key={key}
-              className={'sb-sub' + (step ? '' : ' sb-extra')}
-              aria-current={page === key ? 'page' : undefined}
-              disabled={!current.media}
-              onClick={() => go(key)}
-            >
-              {step ? <span className="sb-step">{step}</span> : <Icon />} {label}
-            </button>
-          ))}
-        </nav>
-      )}
       <hr />
       <div className="sb-scroll">
         <button

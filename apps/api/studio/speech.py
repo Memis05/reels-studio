@@ -162,6 +162,9 @@ class SpeechOptions(BaseModel):
     start: subtitles.Time = 0
     duration: float = Field(default=60, gt=0, le=600, allow_inf_nan=False)
     reference: str = Field(default="", max_length=16000)
+    # Transcribe only [range_start, range_end); 0/0 = whole recording.
+    range_start: float = Field(default=0, ge=0, allow_inf_nan=False)
+    range_end: float = Field(default=0, ge=0, allow_inf_nan=False)
 
 
 @router.put("/api/projects/{pid}/speech")
@@ -185,6 +188,8 @@ def schedule(pid: str, operation: Literal["transcribe", "compare"], opt: SpeechO
         meta = db.project(pid, conn)["media"]
         if not meta or not meta["audio"]:
             raise ValueError("Snimak mora sadržavati zvuk.")
+        if opt.range_end and not opt.range_start < opt.range_end <= meta["duration"] + 0.01:
+            raise ValueError("Raspon za titlovanje nije ispravan.")
         if operation == "compare" and opt.start >= meta["duration"]:
             raise ValueError("Početak je izvan snimka.")
         base_revision = subtitles.active(pid, conn).get("revision")
@@ -295,12 +300,17 @@ def perform(jid, pid, kind, args):
         return []
     with db.tx() as conn:
         meta = db.project(pid, conn)["media"]
-    start = args["start"] if kind == "compare" else 0
+    ranged = kind == "transcribe" and args.get("range_end", 0) > args.get("range_start", 0)
+    start = args["start"] if kind == "compare" else args["range_start"] if ranged else 0
     duration = (
         min(args["duration"], meta["duration"] - start)
         if kind == "compare"
+        else min(args["range_end"], meta["duration"]) - start
+        if ranged
         else meta["duration"]
     )
+    if kind == "transcribe":
+        log(jid, f"[step] Priprema zvuka {subtitles.stamp(start)[:8]} – {subtitles.stamp(start + duration)[:8]}")
     results = []
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
@@ -310,7 +320,7 @@ def perform(jid, pid, kind, args):
         for i, profile in enumerate(args["profiles"]):
             log(
                 jid,
-                "Obrada: " + PROFILES[profile][0],
+                "[step] Učitavam model: " + PROFILES[profile][0],
                 i / len(args["profiles"]) if kind == "compare" else None,
             )
             engine = PROFILES[profile][1]
@@ -365,7 +375,7 @@ def perform(jid, pid, kind, args):
                             previous_progress = progress
                             log(
                                 jid,
-                                "Obrađen dio snimka",
+                                f"[progress] Obrađeno {round(progress * 100)}% zvuka",
                                 (i + progress) / len(args["profiles"]),
                             )
                     time.sleep(0.2)
@@ -395,6 +405,16 @@ def perform(jid, pid, kind, args):
                 elapsed=time.monotonic() - begin,
                 peak_bytes=peak,
             )
+            if kind == "transcribe" and ranged:
+                with db.tx() as conn:
+                    kept = [
+                        s
+                        for s in subtitles.active(pid, conn)["segments"]
+                        if s["end"] <= start or s["start"] >= start + duration
+                    ]
+                merged = sorted(kept + output["segments"], key=lambda s: s["start"])
+                output["segments"] = [{**s, "id": i + 1} for i, s in enumerate(merged)]
+                log(jid, f"[step] Novih titlova u rasponu: {len(merged) - len(kept)}")
             if kind == "transcribe":
                 doc = {
                     **output,

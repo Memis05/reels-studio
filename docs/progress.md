@@ -93,3 +93,32 @@ Otvoreno: direktna objava na mreže (developerski pristupi) i stvarni Codex pozi
 - Verzije se mogu porediti i odabrati za nastavak.
 
 Provjere: 33 prošlo i 2 preskočena, build, oba smoke testa. Detalji su u [workflow.md](workflow.md).
+
+## Novi editor projekta (22. 11. 2026)
+
+Otvoren projekat je sada jedan editor preko cijelog ekrana, prema referentnom dizajnu. Stari pregled projekta, numerisana podnavigacija u sidebaru i zasebne stranice (`speech.tsx`, `review.tsx`, `analysis.tsx`, `exports.tsx`, `workspace.tsx`) su uklonjeni.
+
+Raspored editora:
+
+- **Gornja traka:** nazad, naziv, status spremanja, undo/redo, cijeli ekran, Download (cijeli video s titlovima) i tačan preview.
+- **Lijevo:** plutajući meni s ikonama za korake 1–5 i ⚙ stil titlova. Tooltip se pojavljuje desno od ikone.
+- **Sredina:** video sa živim titlom.
+- **Desno:** off-canvas panel odabranog koraka.
+- **Dole:** timeline s pilulom vremena, ljubičastim titlovima, filmstripom i talasnim oblikom zvuka.
+
+Koraci:
+
+1. **Generisanje titlova:** izbor modela, jezik i cijeli video ili raspon. Raspon se povlači na timeline-u, a titlovi van raspona ostaju. Obrada se prikazuje uživo.
+2. **Titlovi:** hronološka lista. Tekst i vrijeme se uređuju ručno, a AI poboljšanja se rješavaju direktno na kartici.
+3. **AI dorada:** model i effort, a opseg je sve, raspon ili odabrani titl. Prikaz razmišljanja dolazi iz `codex exec --json`. Poboljšanja se prihvataju pojedinačno ili sva odjednom.
+4. **Highlights:** AI prijedlozi isječaka i pregled na timeline-u. „Napravi reel” otvara reels editor (layeri, gradijent, intro i outro).
+5. **Objava:** svi reelsi projekta, generisanje i tekstovi i linkovi za Instagram, Facebook, TikTok i YouTube.
+
+Promptovi su dokumentovani u [ai-prompts.md](ai-prompts.md). `scripts/codex-prompt.py` zapisuje tačan prompt i shemu za ručno testiranje.
+
+Provjere:
+
+- `scripts/test-windows.ps1` (backend): 35 prošlo, 2 preskočena zbog pristanka;
+- 2 nova testa u `test_workflow_steps.py`;
+- `npm run build`;
+- `windows-smoke.mjs` i `studio-smoke.mjs` su prilagođeni novom editoru i prolaze.

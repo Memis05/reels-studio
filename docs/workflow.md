@@ -30,7 +30,7 @@ Datum: 21. novembar 2026.
 
 ## 4. Tok od projekta do objave
 
-Sidebar otvorenog projekta prikazuje numerisane korake. Pregled projekta prikazuje iste korake kao stepper sa statusom ✓. Novi projekat se otvara na koraku 1. Projekat sa završenom transkripcijom otvara se na koraku 2. Caption Studio ostaje dostupan kao napredni alat ispod koraka.
+> **Ažurirano 22. 11. 2026:** projekat se sada otvara u editoru preko cijelog ekrana s plutajućim menijem koraka 1–5 (vidi progress.md, „Novi editor projekta”). Tabela ispod opisuje backend svakog koraka. Stare stranice `speech.tsx`, `review.tsx`, `analysis.tsx` i `exports.tsx` zamijenjene su panelima u `steps.tsx`. Promptovi su u [ai-prompts.md](ai-prompts.md).
 
 | Korak | Stranica | Šta korisnik radi | Implementacija |
 |---|---|---|---|

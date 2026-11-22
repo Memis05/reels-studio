@@ -169,12 +169,14 @@ export function Editor({
   const pointer = useRef<any>(null),
     timeRef = useRef(0),
     draftRef = useRef<Dict | null>(null),
+    // The full-length Caption Studio clip belongs to the main editor, not the reels list.
+    reels: Dict[] = p.clip.filter((c: Dict) => !c.social?.studio),
     rows = p.transcript.find((v: any) => v.id === 'edited')?.segments || []
   draftRef.current = clip
   timeRef.current = t
   useEffect(() => {
     const last = sessionStorage.getItem('reels.clip.' + p.id)
-    set(p.clip.find((v: Dict) => v.id === last) || p.clip[0] || null)
+    set(p.clip.find((v: Dict) => v.id === last) || reels[0] || null)
     return () => set(null)
   }, [p.id])
   const load = (v: Dict) => {
@@ -434,7 +436,7 @@ export function Editor({
             load(p.clip.find((v: Dict) => v.id === e.target.value))
           }
         >
-          {p.clip.map((c: Dict) => (
+          {reels.map((c: Dict) => (
             <option key={c.id} value={c.id}>
               {c.title}
             </option>

@@ -30,8 +30,8 @@ def enqueue(conn, pid, kind, args):
 def log(jid, message, progress=None):
     with db.tx(True) as conn:
         conn.execute(
-            "UPDATE jobs SET log=substr(log || ?, -12000), progress=COALESCE(?,progress) WHERE id=? AND status='running'",
-            ("\n" + str(message)[:800], progress, jid),
+            "UPDATE jobs SET log=substr(log || ?, -40000), progress=COALESCE(?,progress) WHERE id=? AND status='running'",
+            ("\n" + str(message)[:4000], progress, jid),
         )
 
 

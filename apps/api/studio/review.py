@@ -55,6 +55,8 @@ class Consent(BaseModel):
     # Optional one-off override; otherwise project -> global settings decide.
     model: str | None = Field(default=None, max_length=120)
     effort: settings.Effort | None = None
+    # Only these segment ids are sent (e.g. a selected range); None = all.
+    ids: list[int] | None = Field(default=None, max_length=20000)
 
 
 @router.post("/api/projects/{pid}/review")
@@ -69,6 +71,8 @@ def schedule(pid: str, body: Consent):
         doc = subtitles.active(pid, conn)
         if not doc["segments"]:
             raise ValueError("Prvo generišite ili uvezite titlove.")
+        if body.ids is not None and not set(body.ids) & {s["id"] for s in doc["segments"]}:
+            raise ValueError("U odabranom rasponu nema titlova.")
         ai = settings.resolve(pid, conn)
         return {
             "id": enqueue(
@@ -81,9 +85,15 @@ def schedule(pid: str, body: Consent):
                     "model": body.model or ai["model"],
                     "effort": body.effort or ai["effort"],
                     "segments": doc["segments"],
+                    "only": body.ids,
                 },
             )
         }
+
+
+def payload(group):
+    """JSON payload sent to Codex for review (documented in docs/ai-prompts.md)."""
+    return {"segments": [{k: s[k] for k in ("id", "text")} for s in group]}
 
 
 def clean(changes, rows):
@@ -121,21 +131,30 @@ def perform(jid, pid, kind, args, ask=None):
 
         ask = service.ask
     rows = args["segments"]
+    only = set(args["only"]) if args.get("only") is not None else None
+    sent = [s for s in rows if only is None or s["id"] in only]
     found = []
-    batches = [rows[i : i + BATCH] for i in range(0, len(rows), BATCH)]
+    batches = [sent[i : i + BATCH] for i in range(0, len(sent), BATCH)]
+    log(jid, f"[step] Šaljem {len(sent)} od {len(rows)} titlova na reviziju")
     for i, group in enumerate(batches):
-        log(jid, f"Revizija dijela {i + 1}/{len(batches)}", i / max(1, len(batches)))
+        log(jid, f"[step] Revizija dijela {i + 1}/{len(batches)}", i / max(1, len(batches)))
         answer = ask(
             INSTRUCTIONS,
-            {"segments": [{k: s[k] for k in ("id", "text")} for s in group]},
+            payload(group),
             SCHEMA,
             **(
-                {"timeout": 1800, "model": args.get("model"), "effort": args.get("effort")}
+                {
+                    "timeout": 1800,
+                    "model": args.get("model"),
+                    "effort": args.get("effort"),
+                    "on_event": lambda k, t: log(jid, f"[{k}] {t}"),
+                }
                 if ask_timeout
                 else {}
             ),
         )
         found.extend(clean(answer["changes"], group))
+        log(jid, f"[step] Pronađeno {len(found)} prijedloga do sada")
     changes = {v["segment"]: v["proposed"] for v in found}
     segments = [retext(s, changes[s["id"]]) if s["id"] in changes else s for s in rows]
     model = args.get("model") or "zadani model"

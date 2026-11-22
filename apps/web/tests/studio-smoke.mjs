@@ -67,9 +67,11 @@ try {
   if (process.env.STUDIO_DEBUG) { page.on('console', (m) => console.log('console', m.text())); page.on('request', (r) => r.method() !== 'GET' && console.log('req', r.method(), r.url())); page.on('response', (r) => r.request().method() !== 'GET' && console.log('res', r.status(), r.url())) }
   await page.goto(address)
   await page.getByRole('list', { name: 'Svi projekti' }).getByText('Studio provjera').click()
-  await page.getByRole('button', { name: 'Caption Studio', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Caption Studio' })).toBeVisible()
+  // The project opens straight in the editor with the captions panel (step 2).
+  await expect(page.locator('.pe')).toBeVisible()
   await expect(page.getByLabel('Tekst titla 1', { exact: true })).toHaveValue('Dobro došli u studio')
+  // Word chips appear on the selected caption card.
+  await page.locator('.cs-card').first().click()
 
   // Seek into word 2 via its chip: karaoke overlay shows the group with the highlighted word.
   await page.getByRole('button', { name: 'došli', exact: true }).click()
@@ -80,7 +82,7 @@ try {
   await page.locator('.cs-chip-input').fill('Studio!')
   await page.locator('.cs-chip-input').press('Enter')
   await expect(page.getByLabel('Tekst titla 1', { exact: true })).toHaveValue('Dobro došli u Studio!')
-  await expect(page.locator('.cs-save')).toHaveText('Sve spremljeno', { timeout: 10000 })
+  await expect(page.locator('.pe-save.saved')).toBeVisible({ timeout: 10000 })
   const first = async () =>
     (await (await fetch(address + '/api/projects/' + p.id)).json()).transcript.find((d) => d.id === 'edited').segments[0]
   await expect.poll(async () => (await first()).text, { timeout: 10000 }).toBe('Dobro došli u Studio!')
@@ -90,19 +92,19 @@ try {
   await page.getByRole('button', { name: 'došli', exact: true }).click()
   await page.getByRole('button', { name: 'Split' }).click()
   await expect(page.locator('.cs-block')).toHaveCount(3)
-  await page.getByRole('button', { name: 'Poništi' }).click()
+  await page.getByRole('button', { name: 'Poništi' }).first().click()
   await expect(page.locator('.cs-block')).toHaveCount(2)
   await page.screenshot({ path: join(shots, 'studio-captions.png') })
 
   // Style: apply a preset and switch to 9:16.
-  await page.getByRole('button', { name: 'Stil' }).click()
+  await page.getByRole('button', { name: 'Postavke titlova' }).click()
   await page.getByRole('button', { name: /Bold žuti/ }).click()
   await page.getByLabel('Format').selectOption('9:16')
-  await expect(page.locator('.cs-save')).toHaveText('Sve spremljeno', { timeout: 10000 })
+  await expect(page.locator('.pe-save.saved')).toBeVisible({ timeout: 10000 })
   await page.screenshot({ path: join(shots, 'studio-style.png') })
 
   // Render the final MP4 with captions.
-  await page.getByRole('button', { name: 'Render', exact: true }).click()
+  await page.getByRole('button', { name: 'Download', exact: true }).click()
   await page.getByRole('button', { name: 'Renderuj video' }).click()
   await expect(page.locator('.cs-export')).toHaveCount(1, { timeout: 180000 })
   const exp = (await (await fetch(address + '/api/projects/' + p.id)).json()).export[0]
