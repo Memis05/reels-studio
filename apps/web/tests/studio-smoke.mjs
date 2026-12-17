@@ -99,6 +99,7 @@ try {
   // Style: apply a preset and switch to 9:16.
   await page.getByRole('button', { name: 'Postavke titlova' }).click()
   await page.getByRole('button', { name: /Bold žuti/ }).click()
+  await page.getByRole('tab', { name: 'Video' }).click()
   await page.getByLabel('Format').selectOption('9:16')
   await expect(page.locator('.pe-save.saved')).toBeVisible({ timeout: 10000 })
   await page.screenshot({ path: join(shots, 'studio-style.png') })

@@ -49,6 +49,77 @@ def validate(segments, duration):
     return sorted(result, key=lambda s: (s["start"], s["id"]))
 
 
+def _norm(token):
+    return re.sub(r"[^\w]", "", token.casefold())
+
+
+def _spread(tokens, start, end):
+    """Give tokens consecutive times inside [start, end], proportional to their length."""
+    weights = [len(t) + 1 for t in tokens]
+    total, at, out = sum(weights), start, []
+    for t, w in zip(tokens, weights):
+        stop = at + (end - start) * w / total
+        out.append({"start": round(at, 3), "end": round(stop, 3), "word": t})
+        at = stop
+    if out:
+        out[-1]["end"] = round(end, 3)
+    return out
+
+
+def estimate_words(segment):
+    """Approximate word timings for a caption that has none (SRT import, old edits)."""
+    return _spread(segment["text"].split(), segment["start"], segment["end"])
+
+
+def timed_words(segment):
+    return segment.get("words") or estimate_words(segment)
+
+
+def retime(segment, text):
+    """New text for a segment: unchanged words keep their audio timing, new or
+    changed words are spread over the time between their timed neighbours."""
+    from difflib import SequenceMatcher
+
+    tokens = text.split()
+    old = segment.get("words") or []
+    if not tokens:
+        return []
+    if not old:
+        return _spread(tokens, segment["start"], segment["end"])
+    timed = [None] * len(tokens)
+    for a, b, size in SequenceMatcher(
+        None, [_norm(w["word"]) for w in old], [_norm(t) for t in tokens], autojunk=False
+    ).get_matching_blocks():
+        for k in range(size):
+            timed[b + k] = (old[a + k]["start"], old[a + k]["end"])
+    out, j, n = [], 0, len(tokens)
+    while j < n:
+        if timed[j]:
+            out.append({"start": timed[j][0], "end": timed[j][1], "word": tokens[j]})
+            j += 1
+            continue
+        k = j
+        while k < n and timed[k] is None:
+            k += 1
+        run = tokens[j:k]
+        lo = out[-1]["end"] if out else segment["start"]
+        hi = timed[k][0] if k < n else segment["end"]
+        if hi - lo < 0.08 * len(run):
+            # Inserted words with no time of their own share it with their neighbours.
+            if out:
+                prev = out.pop()
+                run, lo = [prev["word"], *run], prev["start"]
+            if k < n:
+                run, hi = [*run, tokens[k]], timed[k][1]
+                k += 1
+        out.extend(_spread(run, lo, max(hi, lo)))
+        j = k
+    for w in out:
+        w["start"] = round(min(max(w["start"], segment["start"]), segment["end"]), 3)
+        w["end"] = round(min(max(w["end"], w["start"]), segment["end"]), 3)
+    return out
+
+
 def stamp(seconds, sep=","):
     ms = round(seconds * 1000)
     h, ms = divmod(ms, 3600000)

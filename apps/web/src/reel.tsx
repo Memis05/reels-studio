@@ -3,15 +3,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
   ArrowDown,
   ArrowUp,
   Copy,
   Eye,
   EyeOff,
   Film,
+  GripVertical,
   Image as ImageIcon,
-  Plus,
   RotateCcw,
+  Rows3,
   Square,
   Trash2,
   Type,
@@ -24,9 +28,12 @@ import {
   CAPTION_DEFAULTS,
   CaptionStyleEditor,
   CaptionText,
+  ColorRow,
   Field,
   Seg,
+  Segmented,
   Slider,
+  Toggle,
   captionAt,
   cssFont,
   fontOptions,
@@ -211,6 +218,7 @@ export function ReelStage({
   choose,
   reel,
   safe,
+  clean,
   onPlay,
   onPause,
   onSeeked,
@@ -224,6 +232,8 @@ export function ReelStage({
   choose: (t: Target) => void
   reel: ReelState
   safe: boolean
+  /** Hide selection frames to see the picture exactly as it will be rendered. */
+  clean?: boolean
   onPlay: () => void
   onPause: () => void
   onSeeked: () => void
@@ -382,7 +392,7 @@ export function ReelStage({
   return (
     <div className="cs-stage-area" ref={area}>
       <div
-        className={'cs-stage pe-reel-stage' + (target === 'crop' ? ' framing' : '')}
+        className={'cs-stage pe-reel-stage' + (target === 'crop' ? ' framing' : '') + (clean ? ' clean' : '')}
         ref={stage}
         style={{ width: size.w, height: size.h }}
         onPointerDown={(e) => down(e, 'crop')}
@@ -399,7 +409,7 @@ export function ReelStage({
             current={current}
             size={size}
             W={W}
-            selected={target === 'captions'}
+            selected={!clean && target === 'captions'}
             onSelect={() => choose('captions')}
             onMove={(patch, phase) => {
               if (phase === 'live') {
@@ -412,7 +422,8 @@ export function ReelStage({
             }}
           />
         )}
-        {clip.layers.map(
+        {!clean &&
+          clip.layers.map(
           (l: Dict) =>
             layerOn(l, t) && (
               <div
@@ -450,10 +461,27 @@ export function ReelStage({
 /* Panels                                                              */
 /* ------------------------------------------------------------------ */
 
-function Sec({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+function Sec({
+  title,
+  hint,
+  aside,
+  id,
+  children,
+}: {
+  title?: string
+  hint?: string
+  aside?: React.ReactNode
+  id?: string
+  children?: React.ReactNode
+}) {
   return (
-    <section className="pe-sec">
-      <h4>{title}</h4>
+    <section className="st-group pe-group" id={id}>
+      {(title || aside) && (
+        <div className="pe-group-head">
+          {title && <span className="st-group-title">{title}</span>}
+          {aside}
+        </div>
+      )}
       {hint && <p className="pe-hint">{hint}</p>}
       {children}
     </section>
@@ -464,10 +492,12 @@ export function ClipPanel({
   p,
   reel,
   report,
+  time,
 }: {
   p: any
   reel: ReelState
   report: Report
+  time: number
 }) {
   const clip = reel.clip!
   const set = (patch: Dict) => reel.commit((c) => ({ ...c, ...patch }))
@@ -480,14 +510,16 @@ export function ClipPanel({
     end = r3(Math.min(duration, Math.max(end, start + 0.5)))
     set({ start, end })
   }
+  const suggested = clip.social?.start != null && (clip.social.start !== clip.start || clip.social.end !== clip.end)
   return (
     <div className="pe-body">
       <Sec title="Naziv">
         <input aria-label="Naziv reelsa" value={clip.title} onChange={(e) => set({ title: e.target.value || 'Reels' })} />
       </Sec>
       <Sec
-        title={'Trajanje · ' + fmt(clip.end - clip.start)}
-        hint="Povucite rubove reelsa na timeline-u ili postavite playhead i pritisnite I (početak) / O (kraj)."
+        title="Trajanje"
+        aside={<b className="pe-badge">{fmt(clip.end - clip.start)}</b>}
+        hint="Rubove možete povući i na timeline-u, ili ih postaviti na playhead tipkama I i O."
       >
         <div className="pe-range">
           <label>
@@ -512,20 +544,50 @@ export function ClipPanel({
               onChange={(e) => bound(clip.start, +e.target.value)}
             />
           </label>
-        </div>
-        <div className="pe-row">
-          <button className="pe-ghost sm" onClick={() => bound(clip.start - 5, clip.end)} disabled={clip.start <= 0}>
-            <Plus size={13} /> 5 s prije
-          </button>
-          <button className="pe-ghost sm" onClick={() => bound(clip.start, clip.end + 5)} disabled={clip.end >= duration}>
-            <Plus size={13} /> 5 s poslije
-          </button>
-          {clip.social?.start != null && (clip.social.start !== clip.start || clip.social.end !== clip.end) && (
-            <button className="pe-ghost sm" onClick={() => bound(clip.social.start, clip.social.end)}>
-              <RotateCcw size={13} /> Prijedlog
+          <div className="pe-mini">
+            <button
+              className="pe-ghost sm"
+              title="Reels počinje 5 s ranije"
+              aria-label="Počni 5 s ranije"
+              onClick={() => bound(clip.start - 5, clip.end)}
+              disabled={clip.start <= 0}
+            >
+              ← 5 s
             </button>
-          )}
+            <button
+              className="pe-ghost sm"
+              title="Početak na playheadu (I)"
+              aria-label="Početak na playheadu"
+              onClick={() => (time < clip.end - 0.5 ? bound(time, clip.end) : report('Playhead mora biti prije kraja reelsa.'))}
+            >
+              Playhead
+            </button>
+          </div>
+          <div className="pe-mini">
+            <button
+              className="pe-ghost sm"
+              title="Reels završava 5 s kasnije"
+              aria-label="Završi 5 s kasnije"
+              onClick={() => bound(clip.start, clip.end + 5)}
+              disabled={clip.end >= duration}
+            >
+              5 s →
+            </button>
+            <button
+              className="pe-ghost sm"
+              title="Kraj na playheadu (O)"
+              aria-label="Kraj na playheadu"
+              onClick={() => (time > clip.start + 0.5 ? bound(clip.start, time) : report('Playhead mora biti poslije početka reelsa.'))}
+            >
+              Playhead
+            </button>
+          </div>
         </div>
+        {suggested && (
+          <button className="pe-ghost sm" onClick={() => bound(clip.social.start, clip.social.end)}>
+            <RotateCcw size={13} /> Vrati na prijedlog ({fmt(clip.social.end - clip.social.start)})
+          </button>
+        )}
       </Sec>
       <Sec title="Format">
         <div className="pe-chips" role="radiogroup" aria-label="Format reelsa">
@@ -536,18 +598,17 @@ export function ClipPanel({
           ))}
         </div>
       </Sec>
-      <Sec title="Kadar" hint="U načinu izrezivanja povucite video na pregledu da pomjerite kadar.">
-        <div className="pe-seg" role="radiogroup" aria-label="Kadriranje">
-          {[
+      <Sec title="Kadar" hint={clip.mode === 'crop' ? 'Povucite video na pregledu da pomjerite kadar.' : undefined}>
+        <Segmented
+          label="Kadriranje"
+          value={clip.mode}
+          set={(mode) => set({ mode })}
+          options={[
             ['crop', 'Izreži'],
-            ['blur', 'Zamućena pozadina'],
+            ['blur', 'Zamućeno'],
             ['color', 'Boja'],
-          ].map(([k, n]) => (
-            <button key={k} role="radio" aria-checked={clip.mode === k} onClick={() => set({ mode: k })}>
-              {n}
-            </button>
-          ))}
-        </div>
+          ]}
+        />
         {clip.mode === 'crop' && (
           <>
             <Slider label="Horizontalni kadar" value={Math.round(clip.x * 100)} min={0} max={100} unit="%" onChange={(v) => set({ x: v / 100 })} />
@@ -559,12 +620,10 @@ export function ClipPanel({
           </>
         )}
         {clip.mode !== 'crop' && (
-          <Field label="Boja pozadine">
-            <input type="color" value={clip.background} onChange={(e) => set({ background: e.target.value })} />
-          </Field>
+          <ColorRow label="Boja pozadine" value={clip.background} onChange={(v) => set({ background: v })} />
         )}
       </Sec>
-      <Sec title="Predlošci izgleda" hint="Sačuvajte kadar, titlove i layere kao predložak za druge reelse.">
+      <Sec title="Predlošci izgleda" hint="Sačuvajte kadar, titlove i layere i primijenite ih na druge reelse.">
         {p.preset.length > 0 && (
           <select
             aria-label="Primijeni predložak"
@@ -583,7 +642,7 @@ export function ClipPanel({
           </select>
         )}
         <div className="pe-row pe-inline">
-          <input aria-label="Naziv predloška" placeholder="Naziv predloška" value={name} onChange={(e) => setName(e.target.value)} />
+          <input aria-label="Naziv predloška" placeholder="Naziv novog predloška" value={name} onChange={(e) => setName(e.target.value)} />
           <button
             className="pe-ghost sm"
             disabled={!name.trim()}
@@ -612,28 +671,29 @@ export function CaptionsPanel({ p, reel, studio }: { p: any; reel: ReelState; st
   const setCap = (patch: Dict) => reel.commit((c) => ({ ...c, captions: { ...c.captions, ...patch } }))
   return (
     <div className="pe-body">
-      <Sec title="Titlovi reelsa" hint="Tekst titlova dolazi iz koraka 2; ovdje birate kako izgledaju u ovom reelsu.">
-        <label className="pe-check">
-          <input type="checkbox" checked={clip.captions.visible} onChange={(e) => setCap({ visible: e.target.checked })} />
-          <span>Prikaži titlove</span>
-        </label>
+      <Sec hint="Tekst titlova dolazi iz koraka 2. Ovdje birate kako izgledaju u ovom reelsu.">
+        <div className="st-line">
+          <span>Titlovi na reelsu</span>
+          <Toggle label={clip.captions.visible ? 'Prikazani' : 'Skriveni'} on={clip.captions.visible} set={(visible) => setCap({ visible })} />
+        </div>
         {studio && (
           <button className="pe-ghost sm" onClick={() => setCap({ ...studio.captions, visible: true })}>
             Preuzmi stil iz glavnog editora
           </button>
         )}
       </Sec>
-      <CaptionStyleEditor cap={clip.captions} setCap={setCap} p={p} />
+      {clip.captions.visible && <CaptionStyleEditor cap={clip.captions} setCap={setCap} p={p} />}
     </div>
   )
 }
 
-const KINDS: [string, string, string][] = [
-  ['intro', 'Intro', '.mp4,.mov,.webm,.mkv'],
-  ['outro', 'Outro', '.mp4,.mov,.webm,.mkv'],
-  ['overlay', 'Overlay', '.png,.jpg,.jpeg'],
-  ['font', 'Fontovi', '.ttf,.otf'],
+const KINDS: [string, string, string, string][] = [
+  ['intro', 'Intro', '.mp4,.mov,.webm,.mkv', 'Klik postavlja intro ovog reelsa.'],
+  ['outro', 'Outro', '.mp4,.mov,.webm,.mkv', 'Klik postavlja outro ovog reelsa.'],
+  ['overlay', 'Overlay', '.png,.jpg,.jpeg', 'Klik dodaje sliku kao layer na vrh, preko cijelog reelsa.'],
+  ['font', 'Fontovi', '.ttf,.otf', 'Klik postavlja font titlova ovog reelsa.'],
 ]
+export const LIB_KIND = 'reels.libKind'
 
 export function useCatalog() {
   return useQuery({ queryKey: ['catalog'], queryFn: () => api('/catalog'), staleTime: 30_000 })
@@ -650,27 +710,33 @@ export function bumperName(p: any, value: string | null | undefined) {
   if (value === 'builtin:outro') return 'ReelsPipeline outro'
   return p.asset.find((a: Dict) => a.id === value)?.name || 'Video'
 }
+/** Library item a project asset (or builtin value) was copied from, for thumbnails. */
+const catalogOf = (p: any, value: string | null | undefined) =>
+  value?.startsWith('builtin:') ? value : p.asset.find((a: Dict) => a.id === value)?.catalog
+const thumb = (id: string) => '/api/catalog/' + encodeURIComponent(id) + '/thumbnail'
 
 export function LibraryPanel({
   p,
   reel,
   report,
-  time,
   choose,
 }: {
   p: any
   reel: ReelState
   report: Report
-  time: number
   choose: (t: string) => void
 }) {
   const clip = reel.clip!
   const client = useQueryClient()
   const q = useCatalog()
-  const [kind, setKind] = useState('intro')
+  const [kind, setKindState] = useState(() => sessionStorage.getItem(LIB_KIND) || 'overlay')
+  const setKind = (k: string) => {
+    sessionStorage.setItem(LIB_KIND, k)
+    setKindState(k)
+  }
   const [busy, setBusy] = useState('')
   const items: Dict[] = (q.data || []).filter((i: Dict) => i.kind === kind)
-  const accept = KINDS.find(([k]) => k === kind)![2]
+  const [, , accept, hint] = KINDS.find(([k]) => k === kind) || KINDS[2]
 
   async function use(item: Dict) {
     setBusy(item.id)
@@ -685,9 +751,11 @@ export function LibraryPanel({
         report('Font titlova: ' + item.name)
       } else {
         const box = await imageBox('/api/catalog/' + encodeURIComponent(item.id) + '/file', clip)
-        const l = newLayer('image', Math.max(0, time - clip.start), a.id, box)
+        const l = newLayer('image', 0, a.id, box)
         reel.commit((c) => ({ ...c, layers: [...c.layers, l] }))
+        report('Layer je dodan na vrh: ' + item.name)
         choose(l.id)
+        reveal()
       }
     } catch (e) {
       report(String(e))
@@ -698,77 +766,50 @@ export function LibraryPanel({
 
   return (
     <div className="pe-body">
-      <Sec title="Na ovom reelsu">
-        <ul className="pe-bumpers">
-          {(['intro', 'outro'] as const).map((k) => (
-            <li key={k}>
-              <Film size={14} />
-              <span>
-                <b>{k === 'intro' ? 'Intro' : 'Outro'}</b>
-                <small>{clip[k] ? bumperName(p, clip[k]) + ' · ' + fmt(bumperLength(p, clip[k], q.data)) : 'nije odabran'}</small>
-              </span>
-              {clip[k] && (
-                <button
-                  className="pe-icon"
-                  aria-label={'Ukloni ' + k}
-                  onClick={() => reel.commit((c) => ({ ...c, [k]: null }))}
-                >
-                  <X size={14} />
+      <Sec title="Intro i outro" hint="Dodaju se u finalni MP4 prije i poslije isječka.">
+        <div className="pe-slots">
+          {(['intro', 'outro'] as const).map((k) => {
+            const value = clip[k]
+            const cat = catalogOf(p, value)
+            return (
+              <div key={k} className={'pe-slot' + (value ? ' on' : '')}>
+                <button className="pe-slot-pick" onClick={() => setKind(k)} title={'Odaberi ' + k + ' iz biblioteke'}>
+                  {cat ? <img src={thumb(cat)} alt="" /> : <Film size={18} />}
                 </button>
-              )}
-            </li>
-          ))}
-        </ul>
-        <p className="pe-hint">Intro i outro se dodaju u finalni MP4 prije i poslije isječka.</p>
+                <span>
+                  <b>{k === 'intro' ? 'Intro' : 'Outro'}</b>
+                  <small>{value ? bumperName(p, value) + ' · ' + fmt(bumperLength(p, value, q.data)) : 'Nije odabran'}</small>
+                </span>
+                {value && (
+                  <button className="pe-icon" aria-label={'Ukloni ' + k} onClick={() => reel.commit((c) => ({ ...c, [k]: null }))}>
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
       </Sec>
-      <Sec title="Biblioteka" hint="Zajednička za sve projekte. Klik na stavku je dodaje u ovaj reels.">
-        <div className="pe-seg" role="tablist" aria-label="Vrsta resursa">
+      <Sec title="Biblioteka" aside={<small className="pe-muted">za sve projekte</small>}>
+        <div className="st-tabs" role="tablist" aria-label="Vrsta resursa">
           {KINDS.map(([k, n]) => (
-            <button key={k} role="tab" aria-selected={kind === k} aria-checked={kind === k} onClick={() => setKind(k)}>
+            <button key={k} role="tab" aria-selected={kind === k} onClick={() => setKind(k)}>
               {n}
             </button>
           ))}
         </div>
-        <label className="pe-upload">
-          <Upload size={14} /> Dodaj u biblioteku
-          <input
-            type="file"
-            accept={accept}
-            aria-label={'Dodaj u biblioteku: ' + kind}
-            onChange={async (e) => {
-              const f = e.target.files?.[0]
-              e.target.value = ''
-              if (!f) return
-              setBusy('upload')
-              try {
-                await api('/catalog?name=' + encodeURIComponent(f.name) + '&kind=' + kind, 'POST', f, true)
-                await client.invalidateQueries({ queryKey: ['catalog'] })
-                report('Dodano u biblioteku: ' + f.name)
-              } catch (err) {
-                report(String(err))
-              } finally {
-                setBusy('')
-              }
-            }}
-          />
-        </label>
-        {busy === 'upload' && <p className="pe-hint">Učitavanje…</p>}
+        <p className="pe-hint">{hint}</p>
         {!items.length && !q.isLoading && <p className="pe-hint">Još nema stavki ove vrste.</p>}
         <ul className="pe-library">
           {items.map((item) => {
-            const chosen =
-              (kind === 'intro' || kind === 'outro') &&
-              (clip[kind] === item.id || p.asset.find((a: Dict) => a.id === clip[kind])?.catalog === item.id)
+            const chosen = (kind === 'intro' || kind === 'outro') && catalogOf(p, clip[kind]) === item.id
             return (
               <li key={item.id} className={chosen ? 'on' : ''}>
                 <button className="pe-lib-item" onClick={() => use(item)} disabled={!!busy} aria-label={'Dodaj ' + item.name}>
-                  {item.type === 'font' ? (
-                    <FontTile id={item.id} />
-                  ) : (
-                    <img src={'/api/catalog/' + encodeURIComponent(item.id) + '/thumbnail'} alt="" loading="lazy" />
-                  )}
+                  {item.type === 'font' ? <FontTile id={item.id} /> : <img src={thumb(item.id)} alt="" loading="lazy" />}
                   {item.duration && <em>{fmt(item.duration)}</em>}
                   {busy === item.id && <em className="busy">…</em>}
+                  {chosen && <em className="pick">Na reelsu</em>}
                 </button>
                 <span title={item.name}>{item.name}</span>
                 {!item.builtin && (
@@ -792,6 +833,29 @@ export function LibraryPanel({
             )
           })}
         </ul>
+        <label className="pe-upload">
+          <Upload size={14} /> {busy === 'upload' ? 'Učitavanje…' : 'Dodaj u biblioteku'}
+          <input
+            type="file"
+            accept={accept}
+            aria-label={'Dodaj u biblioteku: ' + kind}
+            onChange={async (e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              if (!f) return
+              setBusy('upload')
+              try {
+                await api('/catalog?name=' + encodeURIComponent(f.name) + '&kind=' + kind, 'POST', f, true)
+                await client.invalidateQueries({ queryKey: ['catalog'] })
+                report('Dodano u biblioteku: ' + f.name)
+              } catch (err) {
+                report(String(err))
+              } finally {
+                setBusy('')
+              }
+            }}
+          />
+        </label>
       </Sec>
     </div>
   )
@@ -823,201 +887,359 @@ function imageBox(url: string, clip: Dict): Promise<Dict> {
   })
 }
 
+/** Small preview of a layer for the stack list. */
+function LayerThumb({ l, p }: { l: Dict; p: any }) {
+  const cat = l.type === 'image' ? catalogOf(p, l.asset) : null
+  if (cat) return <img className="pe-lthumb" src={thumb(cat)} alt="" />
+  const style: React.CSSProperties =
+    l.type === 'gradient'
+      ? { background: `linear-gradient(rgba(255,255,255,.06), ${l.color})` }
+      : l.type === 'rect'
+        ? { background: l.color }
+        : {}
+  return (
+    <span className={'pe-lthumb t-' + l.type} style={style}>
+      {TEXT_TYPES.includes(l.type) && <Type size={12} />}
+      {l.type === 'image' && <ImageIcon size={12} />}
+    </span>
+  )
+}
+
+const TEXT_TYPES = ['text', 'title', 'lower']
+/** Bring the selected layer's settings into view (after adding a layer). */
+export const reveal = () =>
+  setTimeout(() => document.getElementById('pe-inspector')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80)
+
 export function LayersPanel({
   p,
   reel,
   target,
   choose,
   time,
+  openLibrary,
 }: {
   p: any
   reel: ReelState
   target: string
   choose: (t: string) => void
   time: number
+  openLibrary: () => void
 }) {
   const clip = reel.clip!
   const length = clip.end - clip.start
-  const at = Math.max(0, Math.min(length - 0.1, time - clip.start))
+  const at = r3(Math.max(0, Math.min(length - 0.1, time - clip.start)))
   const layer = clip.layers.find((l: Dict) => l.id === target)
   const set = (patch: Dict) =>
     reel.commit((c) => ({ ...c, layers: c.layers.map((l: Dict) => (l.id === target ? { ...l, ...patch } : l)) }))
   const add = (type: string) => {
-    const l = newLayer(type, at)
+    const l = newLayer(type, 0)
     reel.commit((c) => ({ ...c, layers: [...c.layers, l] }))
     choose(l.id)
+    reveal()
   }
-  const order = (dir: number) =>
+  /** Move a layer to index `to` of the stored list (0 = back, last = front). */
+  const move = (id: string, to: number) =>
     reel.commit((c) => {
-      const ls = [...c.layers],
-        i = ls.findIndex((l) => l.id === target),
-        j = i + dir
-      if (i < 0 || j < 0 || j >= ls.length) return c
-      ;[ls[i], ls[j]] = [ls[j], ls[i]]
+      const ls = [...c.layers]
+      const i = ls.findIndex((l) => l.id === id)
+      if (i < 0 || to < 0 || to >= ls.length || to === i) return c
+      const [x] = ls.splice(i, 1)
+      ls.splice(to, 0, x)
       return { ...c, layers: ls }
     })
+  const toggle = (id: string) =>
+    reel.commit((c) => ({ ...c, layers: c.layers.map((x: Dict) => (x.id === id ? { ...x, visible: !x.visible } : x)) }))
+  const [drag, setDrag] = useState<string | null>(null)
+  const [over, setOver] = useState<number | null>(null)
+  const n = clip.layers.length
+  const stack = [...clip.layers].reverse()
+  const pct = (v: number) => Math.round(v * 100)
+  const box = (patch: Dict) =>
+    set(Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, r3(clamp01(v as number))])))
+  const now = time - clip.start
   return (
     <div className="pe-body">
-      <Sec title="Dodaj layer" hint="Layer počinje na poziciji playheada. Slike i logo dodajte iz biblioteke.">
+      <Sec title="Dodaj layer" aside={<small className="pe-muted">na vrh, cijeli reels</small>}>
         <div className="pe-addgrid">
-          {LAYER_TYPES.map(([k, n]) => (
+          {LAYER_TYPES.map(([k, name]) => (
             <button key={k} className="pe-ghost sm" onClick={() => add(k)}>
-              {k === 'rect' ? <Square size={13} /> : k === 'gradient' ? <ImageIcon size={13} /> : <Type size={13} />} {n}
+              {k === 'rect' ? <Square size={13} /> : k === 'gradient' ? <Rows3 size={13} /> : <Type size={13} />} {name}
             </button>
           ))}
+          <button className="pe-ghost sm" onClick={openLibrary}>
+            <ImageIcon size={13} /> Slika / logo
+          </button>
         </div>
       </Sec>
-      <Sec title={'Layeri · ' + clip.layers.length}>
-        {!clip.layers.length && <p className="pe-hint">Još nema layera.</p>}
-        <ul className="pe-layers">
-          {[...clip.layers].reverse().map((l: Dict) => (
-            <li key={l.id} className={target === l.id ? 'on' : ''}>
-              <button className="pe-layer-name" onClick={() => choose(l.id)}>
-                <span className={'pe-swatch t-' + l.type} />
-                {layerName(l, p)}
-                <small>
-                  {fmt(l.start)} – {fmt(l.end ?? length)}
-                </small>
-              </button>
+      <Sec title="Redoslijed" aside={<small className="pe-muted">gornji je ispred</small>}>
+        <ul className="pe-stack" aria-label="Redoslijed layera">
+          <li className={'pe-stack-fixed' + (target === 'captions' ? ' on' : '')}>
+            <span className="pe-grip" />
+            <button className="pe-layer-name" onClick={() => choose('captions')}>
+              <span className="pe-lthumb t-captions">
+                <Type size={12} />
+              </span>
+              <span className="pe-lname">
+                <span>Titlovi</span>
+                <small>uvijek ispred</small>
+              </span>
+            </button>
+            <span className="pe-stack-tools">
               <button
                 className="pe-icon"
-                aria-label={(l.visible ? 'Sakrij ' : 'Prikaži ') + layerName(l, p)}
-                onClick={() =>
-                  reel.commit((c) => ({
-                    ...c,
-                    layers: c.layers.map((x: Dict) => (x.id === l.id ? { ...x, visible: !x.visible } : x)),
-                  }))
+                aria-label={(clip.captions.visible ? 'Sakrij ' : 'Prikaži ') + 'titlove'}
+                onClick={() => reel.commit((c) => ({ ...c, captions: { ...c.captions, visible: !c.captions.visible } }))}
+              >
+                {clip.captions.visible ? <Eye size={14} /> : <EyeOff size={14} />}
+              </button>
+            </span>
+          </li>
+          {stack.map((l: Dict, d: number) => {
+            const i = n - 1 - d
+            const name = layerName(l, p)
+            const onNow = layerOn(l, now)
+            return (
+              <li
+                key={l.id}
+                draggable
+                onDragStart={(e) => {
+                  setDrag(l.id)
+                  e.dataTransfer.effectAllowed = 'move'
+                  e.dataTransfer.setData('text/plain', l.id)
+                }}
+                onDragOver={(e) => {
+                  if (!drag) return
+                  e.preventDefault()
+                  setOver(d)
+                }}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  if (drag) move(drag, i)
+                  setDrag(null)
+                  setOver(null)
+                }}
+                onDragEnd={() => {
+                  setDrag(null)
+                  setOver(null)
+                }}
+                className={
+                  (target === l.id ? 'on' : '') +
+                  (drag === l.id ? ' dragging' : '') +
+                  (over === d && drag && drag !== l.id ? ' over' : '') +
+                  (l.visible ? '' : ' muted')
                 }
               >
-                {l.visible ? <Eye size={14} /> : <EyeOff size={14} />}
-              </button>
-            </li>
-          ))}
+                <span className="pe-grip" title="Povucite za promjenu redoslijeda">
+                  <GripVertical size={13} />
+                </span>
+                <button
+                  className="pe-layer-name"
+                  onClick={() => choose(l.id)}
+                  title={onNow ? name : name + ' · nije vidljiv na playheadu'}
+                >
+                  <LayerThumb l={l} p={p} />
+                  <span className="pe-lname">
+                    <span>{name}</span>
+                    <small className={onNow ? '' : 'off'}>
+                      {fmt(l.start)} – {fmt(l.end ?? length)}
+                    </small>
+                  </span>
+                </button>
+                <span className="pe-stack-tools">
+                  <button className="pe-icon" aria-label={'Pomjeri naprijed ' + name} disabled={d === 0} onClick={() => move(l.id, i + 1)}>
+                    <ArrowUp size={13} />
+                  </button>
+                  <button className="pe-icon" aria-label={'Pomjeri nazad ' + name} disabled={d === n - 1} onClick={() => move(l.id, i - 1)}>
+                    <ArrowDown size={13} />
+                  </button>
+                  <button className="pe-icon" aria-label={(l.visible ? 'Sakrij ' : 'Prikaži ') + name} onClick={() => toggle(l.id)}>
+                    {l.visible ? <Eye size={14} /> : <EyeOff size={14} />}
+                  </button>
+                </span>
+              </li>
+            )
+          })}
+          <li className={'pe-stack-fixed' + (target === 'crop' ? ' on' : '')}>
+            <span className="pe-grip" />
+            <button className="pe-layer-name" onClick={() => choose('crop')}>
+              <span className="pe-lthumb t-video">
+                <Film size={12} />
+              </span>
+              <span className="pe-lname">
+                <span>Video</span>
+                <small>pozadina</small>
+              </span>
+            </button>
+            <span className="pe-stack-tools" />
+          </li>
         </ul>
+        {!n && <p className="pe-hint">Još nema layera. Dodajte tekst, gradijent, oblik ili sliku iz biblioteke.</p>}
       </Sec>
       {layer && (
-        <Sec title={'Postavke · ' + layerName(layer, p)}>
-          <div className="pe-row">
-            <button className="pe-icon" aria-label="Ispred" title="Pomjeri ispred" onClick={() => order(1)}>
-              <ArrowUp size={14} />
-            </button>
-            <button className="pe-icon" aria-label="Iza" title="Pomjeri iza" onClick={() => order(-1)}>
-              <ArrowDown size={14} />
-            </button>
-            <button
-              className="pe-icon"
-              aria-label="Dupliciraj layer"
-              onClick={() => {
-                const l = { ...layer, id: crypto.randomUUID() }
-                reel.commit((c) => ({ ...c, layers: [...c.layers, l] }))
-                choose(l.id)
-              }}
-            >
-              <Copy size={14} />
-            </button>
-            <button
-              className="pe-icon"
-              aria-label="Obriši layer"
-              onClick={() => {
-                reel.commit((c) => ({ ...c, layers: c.layers.filter((l: Dict) => l.id !== target) }))
-                choose('crop')
-              }}
-            >
-              <Trash2 size={14} />
-            </button>
-          </div>
-          {!['image', 'rect', 'gradient'].includes(layer.type) && (
-            <Field label="Sadržaj layera">
-              <textarea aria-label="Sadržaj layera" rows={2} value={layer.text} onChange={(e) => set({ text: e.target.value })} />
-            </Field>
-          )}
-          <div className="pe-range">
-            <label>
-              <span>Pojavljivanje (s)</span>
-              <input
-                type="number"
-                step="0.1"
-                min={0}
-                aria-label="Pojavljivanje (s)"
-                value={Math.round(layer.start * 100) / 100}
-                onChange={(e) => {
-                  const v = Math.max(0, Math.min(length - 0.1, +e.target.value))
-                  set({ start: v, end: layer.end != null && layer.end <= v ? null : layer.end })
-                }}
-              />
-            </label>
-            <label>
-              <span>Nestajanje (s)</span>
-              <input
-                type="number"
-                step="0.1"
-                aria-label="Nestajanje (s)"
-                value={Math.round((layer.end ?? length) * 100) / 100}
-                onChange={(e) => {
-                  const v = +e.target.value
-                  set({ end: v >= length ? null : Math.max(layer.start + 0.1, v) })
-                }}
-              />
-            </label>
-          </div>
-          <div className="cs-grid2 cs-pair">
-            <Slider label="X" value={Math.round(layer.x * 100)} min={0} max={100} unit="%" onChange={(v) => set({ x: v / 100 })} />
-            <Slider label="Y" value={Math.round(layer.y * 100)} min={0} max={100} unit="%" onChange={(v) => set({ y: v / 100 })} />
-            <Slider label="Širina" value={Math.round(layer.w * 100)} min={2} max={100} unit="%" onChange={(v) => set({ w: v / 100 })} />
-            <Slider label="Visina" value={Math.round(layer.h * 100)} min={2} max={100} unit="%" onChange={(v) => set({ h: v / 100 })} />
-          </div>
-          <Slider label="Prozirnost" value={Math.round(layer.opacity * 100)} min={0} max={100} unit="%" onChange={(v) => set({ opacity: v / 100 })} />
-          <Slider label="Rotacija" value={layer.rotation} min={-180} max={180} unit="°" onChange={(v) => set({ rotation: v })} />
-          {layer.type !== 'image' && (
-            <div className="cs-grid2">
-              <Field label="Boja">
-                <input type="color" value={layer.color} onChange={(e) => set({ color: e.target.value })} />
+        <>
+          <Sec
+            id="pe-inspector"
+            title={layerName(layer, p)}
+            aside={
+              <span className="pe-stack-tools always">
+                <button
+                  className="pe-icon"
+                  aria-label="Dupliciraj layer"
+                  title="Dupliciraj"
+                  onClick={() => {
+                    const l = { ...layer, id: crypto.randomUUID() }
+                    reel.commit((c) => ({ ...c, layers: [...c.layers, l] }))
+                    choose(l.id)
+                  }}
+                >
+                  <Copy size={14} />
+                </button>
+                <button
+                  className="pe-icon"
+                  aria-label="Obriši layer"
+                  title="Obriši"
+                  onClick={() => {
+                    reel.commit((c) => ({ ...c, layers: c.layers.filter((l: Dict) => l.id !== target) }))
+                    choose('crop')
+                  }}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </span>
+            }
+          >
+            {TEXT_TYPES.includes(layer.type) && (
+              <Field label="Sadržaj layera">
+                <textarea aria-label="Sadržaj layera" rows={2} value={layer.text} onChange={(e) => set({ text: e.target.value })} />
               </Field>
-              {!['rect', 'gradient'].includes(layer.type) && (
-                <Field label="Pozadina">
-                  <input type="color" value={layer.background} onChange={(e) => set({ background: e.target.value })} />
-                </Field>
-              )}
+            )}
+            {!layer.visible ? (
+              <p className="pe-hint pe-warnline">Layer je sakriven i neće biti u renderu.</p>
+            ) : (
+              !layerOn(layer, now) && <p className="pe-hint pe-warnline">Layer nije vidljiv na trenutnoj poziciji playheada.</p>
+            )}
+          </Sec>
+          <Sec title="Vrijeme">
+            <div className="pe-range">
+              <label>
+                <span>Pojavljivanje (s)</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  min={0}
+                  aria-label="Pojavljivanje (s)"
+                  value={Math.round(layer.start * 100) / 100}
+                  onChange={(e) => {
+                    const v = Math.max(0, Math.min(length - 0.1, +e.target.value))
+                    set({ start: v, end: layer.end != null && layer.end <= v ? null : layer.end })
+                  }}
+                />
+              </label>
+              <label>
+                <span>Nestajanje (s)</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  aria-label="Nestajanje (s)"
+                  value={Math.round((layer.end ?? length) * 100) / 100}
+                  onChange={(e) => {
+                    const v = +e.target.value
+                    set({ end: v >= length ? null : Math.max(layer.start + 0.1, v) })
+                  }}
+                />
+              </label>
             </div>
-          )}
-          {!['image', 'rect', 'gradient'].includes(layer.type) && (
-            <>
-              <div className="cs-grid2">
-                <Field label="Font">
-                  <select value={layer.font} onChange={(e) => set({ font: e.target.value })}>
-                    {fontOptions(p).map(([k, n]) => (
-                      <option key={k} value={k}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Poravnanje">
-                  <select value={layer.align} onChange={(e) => set({ align: e.target.value })}>
-                    <option value="left">Lijevo</option>
-                    <option value="center">Centar</option>
-                    <option value="right">Desno</option>
-                  </select>
-                </Field>
-                <label className="cs-check">
-                  <input type="checkbox" checked={layer.bold} onChange={(e) => set({ bold: e.target.checked })} />
-                  Podebljano
+            <div className="pe-chips">
+              <button onClick={() => set({ start: 0, end: null })}>Cijeli reels</button>
+              <button onClick={() => set({ start: at, end: layer.end != null && layer.end <= at ? null : layer.end })}>Od playheada</button>
+              <button onClick={() => set({ end: at })} disabled={at <= layer.start}>
+                Do playheada
+              </button>
+            </div>
+          </Sec>
+          <Sec title="Pozicija i veličina" hint="Layer možete povući na videu; kvadratić dolje desno mijenja veličinu.">
+            <div className="pe-quad">
+              {(
+                [
+                  ['x', 'X'],
+                  ['y', 'Y'],
+                  ['w', 'Širina'],
+                  ['h', 'Visina'],
+                ] as const
+              ).map(([k, name]) => (
+                <label key={k}>
+                  <span>{name} (%)</span>
+                  <input
+                    type="number"
+                    aria-label={name}
+                    min={k === 'w' || k === 'h' ? 2 : 0}
+                    max={100}
+                    value={pct(layer[k])}
+                    onChange={(e) => box({ [k]: Math.max(k === 'w' || k === 'h' ? 0.02 : 0, +e.target.value / 100) })}
+                  />
                 </label>
-                <label className="cs-check">
-                  <input type="checkbox" checked={!!layer.uppercase} onChange={(e) => set({ uppercase: e.target.checked })} />
-                  VELIKA SLOVA
-                </label>
-              </div>
+              ))}
+            </div>
+            <div className="pe-chips">
+              <button onClick={() => box({ x: 0, y: 0, w: 1, h: 1 })}>Cijeli kadar</button>
+              <button onClick={() => box({ x: (1 - layer.w) / 2, y: (1 - layer.h) / 2 })}>Centriraj</button>
+              <button onClick={() => box({ y: 0.04 })}>Gore</button>
+              <button onClick={() => box({ y: 0.96 - layer.h })}>Dole</button>
+            </div>
+            <Slider label="Rotacija" value={layer.rotation} min={-180} max={180} unit="°" onChange={(v) => set({ rotation: v })} />
+          </Sec>
+          <Sec title="Izgled">
+            <Slider label="Prozirnost" value={pct(layer.opacity)} min={0} max={100} unit="%" onChange={(v) => set({ opacity: v / 100 })} />
+            {layer.type !== 'image' && (
+              <ColorRow
+                label={TEXT_TYPES.includes(layer.type) ? 'Boja teksta' : layer.type === 'gradient' ? 'Boja gradijenta' : 'Boja'}
+                value={layer.color}
+                onChange={(v) => set({ color: v })}
+              />
+            )}
+            {layer.type === 'gradient' && (
+              <p className="pe-hint">Gradijent ide od providnog na vrhu do pune boje na dnu. Rotacija 180° ga okreće.</p>
+            )}
+          </Sec>
+          {TEXT_TYPES.includes(layer.type) && (
+            <Sec title="Tekst">
+              <Field label="Font">
+                <select value={layer.font} onChange={(e) => set({ font: e.target.value })}>
+                  {fontOptions(p).map(([k, name]) => (
+                    <option key={k} value={k}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
               <Slider label="Veličina fonta" value={layer.size} min={12} max={220} unit=" px" onChange={(v) => set({ size: v })} />
-              <Slider label="Prozirnost pozadine" value={Math.round(layer.bgOpacity * 100)} min={0} max={100} unit="%" onChange={(v) => set({ bgOpacity: v / 100 })} />
-              <div className="cs-grid2 cs-pair">
-                <Slider label="Obrub" value={layer.outline} min={0} max={18} onChange={(v) => set({ outline: v })} />
-                <Slider label="Sjena" value={layer.shadow} min={0} max={32} onChange={(v) => set({ shadow: v })} />
+              <div className="st-line">
+                <span>Poravnanje</span>
+                <Segmented
+                  label="Poravnanje layera"
+                  value={layer.align}
+                  set={(align) => set({ align })}
+                  options={[
+                    ['left', <AlignLeft size={15} />, 'Lijevo'],
+                    ['center', <AlignCenter size={15} />, 'Centar'],
+                    ['right', <AlignRight size={15} />, 'Desno'],
+                  ]}
+                />
               </div>
-            </>
+              <div className="st-row">
+                <Toggle label="Podebljano" on={!!layer.bold} set={(bold) => set({ bold })} />
+                <Toggle label="VELIKA SLOVA" on={!!layer.uppercase} set={(uppercase) => set({ uppercase })} />
+              </div>
+              <ColorRow label="Pozadina" value={layer.background} onChange={(v) => set({ background: v })} />
+              <Slider label="Prozirnost pozadine" value={pct(layer.bgOpacity)} min={0} max={100} unit="%" onChange={(v) => set({ bgOpacity: v / 100 })} />
+              <ColorRow label="Boja obruba" value={layer.outlineColor || '#111111'} onChange={(v) => set({ outlineColor: v })} />
+              <Slider label="Obrub" value={layer.outline} min={0} max={18} unit=" px" onChange={(v) => set({ outline: v })} />
+              <Slider label="Sjena" value={layer.shadow} min={0} max={32} unit=" px" onChange={(v) => set({ shadow: v })} />
+            </Sec>
           )}
-        </Sec>
+        </>
       )}
+      {!layer && n > 0 && <p className="pe-hint pe-center">Odaberite layer u listi ili ga kliknite na videu.</p>}
     </div>
   )
 }

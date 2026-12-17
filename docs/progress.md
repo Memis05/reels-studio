@@ -146,3 +146,19 @@ Provjere:
 - `scripts/test-windows.ps1`: 38 prošlo, 2 preskočena zbog pristanka. Novi su `test_reels.py` (akumulacija i uklanjanje prijedloga, produženje, biblioteka, obrasci titlova);
 - `npm run build`;
 - `windows-smoke.mjs` i `studio-smoke.mjs` prolaze. Smoke test sada gasi cijelo stablo procesa servera i ponavlja brisanje privremenog direktorija dok ga Windows ne oslobodi.
+
+### Dorada stila titlova, reels panela i riječ-po-riječ (17. 12. 2026)
+
+- **Riječ po riječ nakon AI dorade:** ranije je promjena broja riječi brisala vremena riječi (`words: []`), pa se titl prikazivao cijeli bez isticanja. Sada `subtitles.retime` (i ista logika u `captions.tsx`) poravnava novi tekst sa starim riječima. Titlovi bez vremena riječi dobijaju procjenu po dužini riječi u previewu i u renderu. Kroz pauze između riječi ostaje istaknuta zadnja izgovorena riječ, umjesto da titl nestane.
+- **Stil titlova:** gotovi stilovi su kompaktne pločice, a postavke su razdvojene u kartice Animacija, Tekst, Boje i Pozicija. U glavnom editoru postoje još kartice Video i SRT. Uzrok „odsječenih” kontrola bio je ugniježđeni `.cs-style` s vlastitim scrollom. Novi raspored nema prekoračenja na 1280 i 1440 px.
+- **Reels paneli:** sve je u istim karticama.
+  - *Isječak:* trajanje s ← 5 s / 5 s → i postavljanjem na playhead.
+  - *Biblioteka:* slotovi za intro i outro s pregledom; overlay dolazi na vrh i otvara Layere.
+  - *Layeri:* lista redoslijeda (Titlovi uvijek ispred, Video uvijek pozadina) s povlačenjem, strelicama i sakrivanjem. Inspektor ima grupe Vrijeme (Cijeli reels / Od / Do playheada), Pozicija (X, Y, širina, visina u %, Cijeli kadar, Centriraj), Izgled i Tekst.
+- **Layeri su vidljivi:** novi layer traje cijeli reels i ne počinje više od playheada, pa se gradijent i logo dodani u različitim trenucima vide zajedno. Okviri layera na videu vide se samo na hoveru i za odabrani layer. Dugme „Prikaz kao u renderu” (tipka C) skriva sve oznake.
+
+Provjere:
+
+- `scripts/test-windows.ps1`: 40 prošlo, 2 preskočena zbog pristanka. Novi su `test_ai_edited_captions_keep_word_by_word_timing` i `test_layer_order_decides_what_is_in_front`;
+- `npm run build`;
+- `studio-smoke.mjs` i `windows-smoke.mjs` prolaze (redoslijed layera, sakrivanje, prikaz kao u renderu).

@@ -175,14 +175,8 @@ def perform(jid, pid, kind, args, ask=None):
 
 
 def retext(segment, text):
-    """Replace segment text; keep word timings when the word count is unchanged."""
-    tokens = text.split()
-    words = segment.get("words") or []
-    if words and len(words) == len(tokens):
-        words = [{**w, "word": t} for w, t in zip(words, tokens)]
-    else:
-        words = []
-    return {**segment, "text": text, "words": words}
+    """Replace segment text; matching words keep their audio timing, others are re-timed."""
+    return {**segment, "text": text, "words": subtitles.retime(segment, text)}
 
 
 class Choice(BaseModel):

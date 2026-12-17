@@ -10,7 +10,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 from . import db
 from .editor import Clip, check
-from .subtitles import Time, active
+from .subtitles import Time, active, timed_words
 
 
 router = APIRouter()
@@ -51,11 +51,10 @@ def caption_at(rows, t, style):
     s = next((s for s in rows if s["start"] <= t < s["end"]), None)
     if not s:
         return None
-    words = s.get("words", [])
-    if style["mode"] == "modern" and words:
-        pos = next((i for i, w in enumerate(words) if w["start"] <= t < w["end"]), None)
-        if pos is None:
-            return None
+    if style["mode"] == "modern":
+        words = timed_words(s)
+        # Between words (pauses) the last spoken word stays highlighted.
+        pos = max((i for i, w in enumerate(words) if w["start"] <= t), default=0)
         begin = pos // style["group"] * style["group"]
         group = words[begin : begin + style["group"]]
         return (" ".join(w["word"].strip() for w in group), pos - begin)

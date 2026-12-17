@@ -49,12 +49,15 @@ import {
   CAPTION_DEFAULTS,
   CaptionStyleEditor,
   CaptionText,
+  ColorRow,
   Field,
+  Group,
   PRESETS,
   Seg,
   Slider,
   Word,
   captionAt,
+  retime as retimeText,
   useFont,
 } from './captions'
 import {
@@ -62,6 +65,8 @@ import {
   ClipPanel,
   LayersPanel,
   LibraryPanel,
+  LIB_KIND,
+  reveal,
   ReelStage,
   ReelState,
   bumperLength,
@@ -371,6 +376,7 @@ function StudioEditor({
   const rclip = reelId ? reel.clip : null
   const [rtarget, rchoose] = useState('crop')
   const [safe, setSafe] = useState(false)
+  const [clean, setClean] = useState(false)
   const [hover, setHover] = useState<string | null>(null)
   const [focusSug, setFocusSug] = useState<string | null>(null)
   const [focus, setFocus] = useState<{ start: number; end: number; key: string } | undefined>()
@@ -516,13 +522,8 @@ function StudioEditor({
     hist.commit(rows.map((s) => (s.id === id ? { ...s, ...patch } : s)))
   }
   function editText(s: Seg, text: string) {
-    const parts = tokens(text)
-    // Keep word timings when the number of words is unchanged.
-    const words =
-      s.words.length && parts.length === s.words.length
-        ? s.words.map((w, i) => ({ ...w, word: (w.word.startsWith(' ') ? ' ' : '') + parts[i] }))
-        : []
-    updateSeg(s.id, { text, words })
+    // Unchanged words keep their audio timing; new words are re-timed between them.
+    updateSeg(s.id, { text, words: retimeText(s, text) })
   }
   function editWord(s: Seg, i: number, value: string) {
     const v = value.trim()
@@ -597,6 +598,7 @@ function StudioEditor({
           else reel.undo()
         } else if (key === 'i' && !e.ctrlKey) markIn()
         else if (key === 'o' && !e.ctrlKey) markOut()
+        else if (key === 'c' && !e.ctrlKey && !e.metaKey) setClean((v) => !v)
         else if (e.key === 'Delete' && rclip.layers.some((l: Dict) => l.id === rtarget)) {
           reel.commit((c) => ({ ...c, layers: c.layers.filter((l: Dict) => l.id !== rtarget) }))
           rchoose('crop')
@@ -757,10 +759,12 @@ function StudioEditor({
   }
   function addLayer(type: string) {
     if (!rclip) return
-    const l = newLayer(type, Math.max(0, Math.min(rclip.end - rclip.start - 0.1, time - rclip.start)))
+    // New layers cover the whole reel so they are visible wherever the playhead is.
+    const l = newLayer(type, 0)
     reel.commit((c) => ({ ...c, layers: [...c.layers, l] }))
     rchoose(l.id)
     setTab('reel-layers')
+    reveal()
   }
   async function renderReel(preview: boolean) {
     if (!rclip) return
@@ -841,6 +845,15 @@ function StudioEditor({
                 onClick={() => setSafe(!safe)}
               >
                 <Scan size={16} />
+              </button>
+              <button
+                className={'pe-icon' + (clean ? ' on' : '')}
+                aria-label="Prikaz kao u renderu"
+                aria-pressed={clean}
+                title="Prikaz kao u renderu: bez okvira i oznaka (C)"
+                onClick={() => setClean(!clean)}
+              >
+                <Eye size={16} />
               </button>
               <button className="pe-ghost sm" onClick={() => renderReel(true)}>
                 Testni preview
@@ -954,6 +967,7 @@ function StudioEditor({
               choose={chooseTarget}
               reel={reel}
               safe={safe}
+              clean={clean}
               onPlay={() => setPlaying(true)}
               onPause={() => {
                 setPlaying(false)
@@ -1014,13 +1028,23 @@ function StudioEditor({
                 <X size={16} />
               </button>
             </div>
-            {rclip && tab === 'reel-clip' && <ClipPanel p={p} reel={reel} report={report} />}
+            {rclip && tab === 'reel-clip' && <ClipPanel p={p} reel={reel} report={report} time={time} />}
             {rclip && tab === 'reel-captions' && <CaptionsPanel p={p} reel={reel} studio={clip} />}
             {rclip && tab === 'reel-library' && (
-              <LibraryPanel p={p} reel={reel} report={report} time={time} choose={chooseTarget} />
+              <LibraryPanel p={p} reel={reel} report={report} choose={chooseTarget} />
             )}
             {rclip && tab === 'reel-layers' && (
-              <LayersPanel p={p} reel={reel} target={rtarget} choose={rchoose} time={time} />
+              <LayersPanel
+                p={p}
+                reel={reel}
+                target={rtarget}
+                choose={rchoose}
+                time={time}
+                openLibrary={() => {
+                  sessionStorage.setItem(LIB_KIND, 'overlay')
+                  setTab('reel-library')
+                }}
+              />
             )}
             {tab === 'generate' && (
               <GeneratePanel
@@ -1080,7 +1104,14 @@ function StudioEditor({
             {tab === 'publish' && <PublishPanel p={p} jobs={jobs} report={report} openEditor={(id) => openReel(id)} />}
             {tab === 'settings' && (
               <div className="pe-body">
-                <StylePanel clip={clip} setClip={setClip} cap={cap} setCap={setCap} media={media} p={p} />
+                <StylePanel
+                  clip={clip}
+                  setClip={setClip}
+                  cap={cap}
+                  setCap={setCap}
+                  media={media}
+                  p={p}
+                  layout={
                 <WhisperPanel
                   p={p}
                   report={report}
@@ -1092,6 +1123,8 @@ function StudioEditor({
                     hist.commit(regroup(rows, n))
                     report('Titlovi su preformatirani na najviše ' + n + ' riječi.')
                   }}
+                />
+                  }
                 />
               </div>
             )}
@@ -1441,6 +1474,7 @@ function StylePanel({
   setCap,
   media,
   p,
+  layout,
 }: {
   clip: Dict
   setClip: React.Dispatch<React.SetStateAction<Dict>>
@@ -1448,13 +1482,12 @@ function StylePanel({
   setCap: (p: Dict) => void
   media: Dict
   p: any
+  layout: React.ReactNode
 }) {
   const fmt = formatOf(clip, media)
-  return (
-    <div className="cs-style">
-      <CaptionStyleEditor cap={cap} setCap={setCap} p={p} />
-      <h3>Format videa</h3>
-      <div className="cs-grid2">
+  const video = (
+    <>
+      <Group title="Format videa">
         <Field label="Format">
           <select
             value={fmt}
@@ -1478,19 +1511,30 @@ function StylePanel({
             <option value="color">Obojena pozadina</option>
           </select>
         </Field>
-      </div>
+      </Group>
       {clip.mode === 'crop' && (
-        <>
+        <Group title="Kadar">
           <Slider label="Horizontalni kadar" value={Math.round(clip.x * 100)} min={0} max={100} onChange={(v) => setClip((c) => ({ ...c, x: v / 100 }))} unit="%" />
           <Slider label="Zoom" value={clip.zoom} min={1} max={3} step={0.05} onChange={(v) => setClip((c) => ({ ...c, zoom: v }))} unit="×" />
-        </>
+        </Group>
       )}
       {clip.mode === 'color' && (
-        <Field label="Boja pozadine">
-          <input type="color" value={clip.background} onChange={(e) => setClip((c) => ({ ...c, background: e.target.value }))} />
-        </Field>
+        <Group title="Pozadina">
+          <ColorRow label="Boja pozadine" value={clip.background} onChange={(v) => setClip((c) => ({ ...c, background: v }))} />
+        </Group>
       )}
-    </div>
+    </>
+  )
+  return (
+    <CaptionStyleEditor
+      cap={cap}
+      setCap={setCap}
+      p={p}
+      extra={[
+        ['video', 'Video', video],
+        ['layout', 'SRT', layout],
+      ]}
+    />
   )
 }
 
@@ -1506,8 +1550,8 @@ function WhisperPanel({
   const [maxWords, setMaxWords] = useState(4)
   const client = useQueryClient()
   return (
-    <div className="cs-style">
-      <h3>Raspored titlova</h3>
+    <>
+      <Group title="Raspored titlova">
       <p className="cs-hint">
         Iz vremena riječi napravi kraće titlove, idealne za Reels i TikTok. Ponovo pravi listu titlova.
       </p>
@@ -1515,8 +1559,8 @@ function WhisperPanel({
       <button className="wide" onClick={() => regroup(maxWords)}>
         <Scissors size={16} /> Preformatiraj titlove
       </button>
-
-      <h3>Uvoz i izvoz titlova</h3>
+      </Group>
+      <Group title="Uvoz i izvoz titlova">
       <label className="cs-file">
         <Upload size={15} /> Uvezi SRT
         <input
@@ -1542,7 +1586,8 @@ function WhisperPanel({
           </a>
         ))}
       </div>
-    </div>
+      </Group>
+    </>
   )
 }
 

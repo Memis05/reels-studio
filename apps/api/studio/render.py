@@ -59,7 +59,9 @@ def make_track(work, pid, c, rows, assets, length, report):
     if c["captions"]["visible"]:
         for s in rows:
             timed = (
-                [s, *s.get("words", [])] if c["captions"]["mode"] == "modern" else [s]
+                [s, *subtitles.timed_words(s)]
+                if c["captions"]["mode"] == "modern"
+                else [s]
             )
             for v in timed:
                 marks.update((v["start"] - c["start"], v["end"] - c["start"]))

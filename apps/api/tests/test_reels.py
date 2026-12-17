@@ -4,7 +4,7 @@ import io
 
 from PIL import Image
 
-from studio import db
+from studio import db, graphics, subtitles
 
 
 def png(color, size=(40, 20)):
@@ -95,3 +95,53 @@ def test_caption_patterns(client, project):
     assert upper.tobytes() != color.tobytes()
     scaled = frame(effect="scale")
     assert greens(scaled) > greens(color)
+
+
+def test_ai_edited_captions_keep_word_by_word_timing():
+    words = [
+        dict(start=0.0, end=0.5, word=" ovo"), dict(start=0.6, end=0.9, word=" je"),
+        dict(start=1.2, end=1.8, word=" test"), dict(start=2.0, end=2.9, word=" riječi"),
+    ]
+    seg = dict(id=1, start=0, end=3, text="ovo je test riječi", words=words)
+    out = subtitles.retime(seg, "Ovo je, zapravo, test riječi.")
+    assert [w["word"] for w in out] == ["Ovo", "je,", "zapravo,", "test", "riječi."]
+    # Words that were in the audio keep their exact timing.
+    assert [(w["start"], w["end"]) for w in out if w["word"] != "zapravo,"] == [
+        (0.0, 0.5), (0.6, 0.9), (1.2, 1.8), (2.0, 2.9)]
+    assert 0.9 <= out[2]["start"] < out[2]["end"] <= 1.2
+    # Captions without word timing (SRT, older AI edits) get estimated timing, so the
+    # active word still moves with the audio in preview and render.
+    plain = dict(id=2, start=10, end=12, text="jedan dva tri", words=[])
+    style = dict(mode="modern", group=3)
+    assert graphics.caption_at([plain], 10.1, style) == ("jedan dva tri", 0)
+    assert graphics.caption_at([plain], 11.9, style) == ("jedan dva tri", 2)
+    # A pause between words keeps the last spoken word highlighted instead of blanking.
+    assert graphics.caption_at([seg], 1.0, style)[1] == 1
+
+
+def test_layer_order_decides_what_is_in_front(client, project):
+    """The stack in the Layeri panel is the render order: the last layer is drawn on top,
+    and a gradient under a transparent logo stays visible."""
+    clip = client.post(project + "/clips", json={"end": 2}).json()
+    clip.update(width=200, height=200)
+    clip["captions"]["visible"] = False
+    full = dict(x=0, y=0, w=1, h=1, start=0, end=None, visible=True)
+    red = dict(full, id="red", type="rect", color="#ff0000")
+    grad = dict(full, id="grad", type="gradient", color="#0000ff")
+
+    def pixel(layers, xy=(100, 190)):
+        clip["layers"] = layers
+        r = client.post(project + "/overlay", json={"clip": clip, "time": 0.5})
+        assert r.is_success, r.text
+        return Image.open(io.BytesIO(r.content)).convert("RGBA").getpixel(xy)
+
+    # Gradient on top of the red rectangle: the bottom edge is blue.
+    on_top = pixel([red, grad])
+    assert on_top[2] > 200 and on_top[0] < 60
+    # Moved behind: the opaque rectangle covers it.
+    behind = pixel([grad, red])
+    assert behind[0] > 200 and behind[2] < 60
+    # Transparent top of the gradient lets the red rectangle through.
+    assert pixel([red, grad], (100, 2))[0] > 200
+    # A hidden layer is not rendered.
+    assert pixel([red, dict(grad, visible=False)])[0] > 200

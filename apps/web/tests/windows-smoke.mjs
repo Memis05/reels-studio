@@ -110,6 +110,7 @@ try {
   await page.getByRole('radio', { name: 'Odabrani raspon' }).click()
   await expect(page.locator('.pe-range-box')).toBeVisible()
   await step('Postavke titlova')
+  await page.getByRole('tab', { name: 'SRT' }).click()
   await label('Uvezi SRT').setInputFiles({
     name: 'govor.srt',
     mimeType: 'text/plain',
@@ -258,6 +259,22 @@ with db.tx(True) as c:
   await page.mouse.move(box.x + 24, box.y + 20, { steps: 4 })
   await page.mouse.up()
   await expect.poll(async () => Number(await label('X').inputValue())).toBeGreaterThan(8)
+  // Layer stack (top = front): a new gradient goes on top and covers the whole reel;
+  // moving it back puts it under the text, the same order the renderer uses.
+  await page.getByRole('button', { name: 'Gradijent', exact: true }).click()
+  const order = () => page.locator('.pe-stack .pe-lname > span').allTextContents()
+  await expect.poll(order).toEqual(['Titlovi', 'Gradijent', 'Montaža uživo', 'Video'])
+  await expect(page.locator('.pe-lblock')).toHaveCount(2)
+  await btn('Pomjeri nazad Gradijent').click()
+  await expect.poll(order).toEqual(['Titlovi', 'Montaža uživo', 'Gradijent', 'Video'])
+  await btn('Sakrij Gradijent').click()
+  await expect(page.locator('.pe-stack li.muted')).toHaveCount(1)
+  // "As rendered" view hides every frame and handle on the picture.
+  await btn('Prikaz kao u renderu').click()
+  await expect(page.locator('.pe-reel-stage .handle')).toHaveCount(0)
+  await btn('Prikaz kao u renderu').click()
+  await expect(page.locator('.pe-reel-stage .handle')).not.toHaveCount(0)
+  await page.locator('.pe-layer-name', { hasText: 'Montaža uživo' }).click()
   await expect(page.locator('.pe-save.saved')).toBeVisible({ timeout: 10000 })
   await btn('Reprodukuj reels').click()
   await expect

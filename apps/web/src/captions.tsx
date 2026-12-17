@@ -1,6 +1,7 @@
 /** Caption style patterns shared by the caption editor (steps 1–3) and the reels editor.
  *  The CSS preview mirrors studio/graphics.py (text_tile), which renders the MP4. */
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
+import { AlignCenter, AlignLeft, AlignRight } from 'lucide-react'
 
 type Dict = Record<string, any>
 export type Word = { start: number; end: number; word: string }
@@ -109,17 +110,90 @@ export const EFFECTS: [string, string][] = [
 ]
 
 const tokens = (text: string) => text.trim().split(/\s+/).filter(Boolean)
+const r3 = (v: number) => Math.round(v * 1000) / 1000
+const norm = (t: string) => t.toLocaleLowerCase().replace(/[^\p{L}\p{N}_]/gu, '')
+
+/** Consecutive times inside [start, end], proportional to word length (subtitles._spread). */
+function spread(parts: string[], start: number, end: number): Word[] {
+  const weights = parts.map((t) => t.length + 1)
+  const total = weights.reduce((a, b) => a + b, 0)
+  let at = start
+  const out = parts.map((word, i) => {
+    const stop = at + ((end - start) * weights[i]) / total
+    const w = { start: r3(at), end: r3(stop), word }
+    at = stop
+    return w
+  })
+  if (out.length) out[out.length - 1].end = r3(end)
+  return out
+}
+
+/** Word timings of a caption; estimated from text when it has none (subtitles.timed_words). */
+export const timedWords = (s: Seg): Word[] => (s.words.length ? s.words : spread(tokens(s.text), s.start, s.end))
+
+/** Longest common subsequence of two token lists, as matched index pairs. */
+function lcs(a: string[], b: string[]): [number, number][] {
+  const m = a.length,
+    n = b.length
+  const L = Array.from({ length: m + 1 }, () => new Int32Array(n + 1))
+  for (let i = m - 1; i >= 0; i--)
+    for (let j = n - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1])
+  const out: [number, number][] = []
+  for (let i = 0, j = 0; i < m && j < n; )
+    if (a[i] === b[j]) out.push([i++, j++])
+    else if (L[i + 1][j] >= L[i][j + 1]) i++
+    else j++
+  return out
+}
+
+/** New text for a caption: unchanged words keep their audio timing, new words share the
+ *  time between their timed neighbours (subtitles.retime). */
+export function retime(s: Seg, text: string): Word[] {
+  const parts = tokens(text)
+  if (!parts.length) return []
+  if (!s.words.length) return spread(parts, s.start, s.end)
+  const timed: (Word | null)[] = parts.map(() => null)
+  for (const [a, b] of lcs(s.words.map((w) => norm(w.word)), parts.map(norm))) timed[b] = s.words[a]
+  const out: Word[] = []
+  for (let j = 0; j < parts.length; ) {
+    const t = timed[j]
+    if (t) {
+      out.push({ start: t.start, end: t.end, word: parts[j++] })
+      continue
+    }
+    let k = j
+    while (k < parts.length && !timed[k]) k++
+    let run = parts.slice(j, k)
+    let lo = out.length ? out[out.length - 1].end : s.start
+    let hi = k < parts.length ? timed[k]!.start : s.end
+    if (hi - lo < 0.08 * run.length) {
+      const prev = out.pop()
+      if (prev) (run = [prev.word, ...run]), (lo = prev.start)
+      if (k < parts.length) (run = [...run, parts[k]]), (hi = timed[k]!.end), k++
+    }
+    out.push(...spread(run, lo, Math.max(hi, lo)))
+    j = k
+  }
+  return out.map((w) => {
+    const start = r3(Math.min(Math.max(w.start, s.start), s.end))
+    return { ...w, start, end: r3(Math.min(Math.max(w.end, start), s.end)) }
+  })
+}
 
 export function captionAt(rows: Seg[], t: number, cap: Dict) {
   const s = rows.find((s) => s.start <= t && t < s.end)
   if (!s) return null
-  if (cap.mode === 'modern' && s.words.length) {
-    const pos = s.words.findIndex((w) => w.start <= t && t < w.end)
-    if (pos < 0) return null
+  if (cap.mode === 'modern') {
+    const words = timedWords(s)
+    // Between words (pauses) the last spoken word stays highlighted, as in graphics.caption_at.
+    let pos = 0
+    words.forEach((w, i) => {
+      if (w.start <= t) pos = i
+    })
     const begin = Math.floor(pos / cap.group) * cap.group
     return {
       seg: s,
-      words: s.words.slice(begin, begin + cap.group).map((w) => w.word.trim()),
+      words: words.slice(begin, begin + cap.group).map((w) => w.word.trim()),
       highlight: pos - begin,
     }
   }
@@ -308,7 +382,7 @@ export function Slider({
 }
 
 /** Small "Aa riječ" sample of a caption style for pattern tiles. */
-function Sample({ style }: { style: Dict }) {
+function Sample({ style, only, short }: { style: Dict; only?: boolean; short?: boolean }) {
   const k = 0.3
   return (
     <span
@@ -321,9 +395,9 @@ function Sample({ style }: { style: Dict }) {
         background: style.opacity ? 'rgba(0,0,0,.6)' : undefined,
       }}
     >
-      <span style={wordStyle(style, false, k)}>Aa</span>{' '}
-      <span style={wordStyle(style, true, k)}>riječ</span>{' '}
-      <span style={wordStyle(style, false, k)}>ovdje</span>
+      {!only && <span style={wordStyle(style, false, k)}>Aa </span>}
+      <span style={wordStyle(style, true, k)}>riječ</span>
+      {!only && !short && <span style={wordStyle(style, false, k)}> ovdje</span>}
     </span>
   )
 }
@@ -337,130 +411,253 @@ export function fontOptions(p: any): string[][] {
   ]
 }
 
-/** Pattern tiles + every configurable caption property. */
+/** One colour with its name and hex value, in a single row that never overflows the panel. */
+export function ColorRow({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="st-color">
+      <span>{label}</span>
+      <code>{value}</code>
+      <input type="color" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  )
+}
+
+/** On/off switch rendered as a pill button. */
+export function Toggle({ label, on, set }: { label: string; on: boolean; set: (v: boolean) => void }) {
+  return (
+    <button type="button" className="st-toggle" aria-pressed={on} onClick={() => set(!on)}>
+      {label}
+    </button>
+  )
+}
+
+export function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  set,
+}: {
+  label: string
+  value: T
+  options: [T, React.ReactNode, string?][]
+  set: (v: T) => void
+}) {
+  return (
+    <div className="st-seg" role="radiogroup" aria-label={label}>
+      {options.map(([k, n, title]) => (
+        <button key={k} type="button" role="radio" aria-checked={value === k} title={title} aria-label={title} onClick={() => set(k)}>
+          {n}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Titled block inside a style tab. */
+export function Group({ title, children }: { title?: string; children: React.ReactNode }) {
+  return (
+    <div className="st-group">
+      {title && <span className="st-group-title">{title}</span>}
+      {children}
+    </div>
+  )
+}
+
+const STYLE_TABS: [string, string][] = [
+  ['anim', 'Animacija'],
+  ['text', 'Tekst'],
+  ['color', 'Boje'],
+  ['place', 'Pozicija'],
+]
+
+/** Caption look: ready-made patterns on top, then one small tab of settings at a time. */
 export function CaptionStyleEditor({
   cap: raw,
   setCap,
   p,
+  extra = [],
 }: {
   cap: Dict
   setCap: (patch: Dict) => void
   p: any
+  /** Additional tabs (e.g. video format in the main editor): [key, label, content]. */
+  extra?: [string, string, React.ReactNode][]
 }) {
   const cap: Dict = { ...CAPTION_DEFAULTS, ...raw }
   const fonts = fontOptions(p)
+  const [tab, setTab] = useState(() => sessionStorage.getItem('reels.styleTab') || 'anim')
+  const tabs = [...STYLE_TABS, ...extra.map(([k, n]) => [k, n] as [string, string])]
+  const current = tabs.some(([k]) => k === tab) ? tab : 'anim'
+  const pick = (k: string) => {
+    sessionStorage.setItem('reels.styleTab', k)
+    setTab(k)
+  }
   const active = PRESETS.findIndex((pr) =>
     ['font', 'effect', 'mode', 'highlight', 'uppercase', 'group', 'opacity'].every((k) => pr.style[k] === cap[k]),
   )
+  const modern = cap.mode === 'modern'
+  const pct = (v: number) => Math.round(v * 100)
   return (
-    <div className="cs-style">
-      <h3>Stil titlova</h3>
-      <div className="cs-presets" role="group" aria-label="Stilovi titlova">
+    <div className="st">
+      <div className="st-head">
+        <span className="st-group-title">Gotovi stilovi</span>
+        <small>{active >= 0 ? PRESETS[active].name : 'Prilagođen stil'}</small>
+      </div>
+      <div className="st-presets" role="group" aria-label="Stilovi titlova">
         {PRESETS.map((pr, i) => (
           <button
             key={pr.name}
-            className={'cs-preset' + (i === active ? ' on' : '')}
+            type="button"
+            className={'st-preset' + (i === active ? ' on' : '')}
             aria-pressed={i === active}
-            onClick={() => setCap({ ...pr.style, y: cap.y })}
+            title={pr.hint}
+            onClick={() => setCap({ ...pr.style, y: cap.y, x: cap.x, w: cap.w })}
           >
-            <Sample style={{ ...CAPTION_DEFAULTS, ...pr.style }} />
-            <b>{pr.name}</b>
-            <small>{pr.hint}</small>
+            <Sample style={{ ...CAPTION_DEFAULTS, ...pr.style }} short />
+            <span>{pr.name}</span>
           </button>
         ))}
       </div>
 
-      <h3>Animacija</h3>
-      <div className="pe-seg" role="radiogroup" aria-label="Način prikaza">
-        {[
-          ['modern', 'Riječ po riječ'],
-          ['classic', 'Cijela rečenica'],
-        ].map(([k, n]) => (
-          <button key={k} role="radio" aria-checked={cap.mode === k} onClick={() => setCap({ mode: k })}>
+      <div className="st-tabs" role="tablist" aria-label="Postavke stila">
+        {tabs.map(([k, n]) => (
+          <button key={k} type="button" role="tab" aria-selected={current === k} onClick={() => pick(k)}>
             {n}
           </button>
         ))}
       </div>
-      {cap.mode === 'modern' && (
-        <>
-          <Slider label="Riječi na ekranu" value={cap.group} min={1} max={8} onChange={(v) => setCap({ group: v })} />
-          <span className="cs-sub">Isticanje aktivne riječi</span>
-          <div className="pe-seg" role="radiogroup" aria-label="Isticanje aktivne riječi">
-            {EFFECTS.map(([k, n]) => (
-              <button key={k} role="radio" aria-checked={cap.effect === k} onClick={() => setCap({ effect: k })}>
-                {n}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
 
-      <h3>Tekst</h3>
-      <div className="cs-grid2">
-        <Field label="Font">
-          <select value={cap.font} onChange={(e) => setCap({ font: e.target.value })}>
-            {fonts.map(([k, n]) => (
-              <option key={k} value={k}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Poravnanje">
-          <select value={cap.align} onChange={(e) => setCap({ align: e.target.value })}>
-            <option value="left">Lijevo</option>
-            <option value="center">Centar</option>
-            <option value="right">Desno</option>
-          </select>
-        </Field>
-        <Field label="Boja teksta">
-          <input type="color" value={cap.color} onChange={(e) => setCap({ color: e.target.value })} />
-        </Field>
-        <Field label="Aktivna riječ">
-          <input type="color" value={cap.highlight || '#ffda6b'} onChange={(e) => setCap({ highlight: e.target.value })} />
-        </Field>
-        {cap.effect === 'box' && cap.mode === 'modern' && (
-          <Field label="Tekst u pilulu">
-            <input type="color" value={cap.activeText} onChange={(e) => setCap({ activeText: e.target.value })} />
-          </Field>
+      <div className="st-pane" role="tabpanel" aria-label={tabs.find(([k]) => k === current)?.[1]}>
+        {current === 'anim' && (
+          <>
+            <Group title="Prikaz">
+              <Segmented
+                label="Način prikaza"
+                value={cap.mode}
+                set={(mode) => setCap({ mode })}
+                options={[
+                  ['modern', 'Riječ po riječ'],
+                  ['classic', 'Cijela rečenica'],
+                ]}
+              />
+              {modern ? (
+                <Slider label="Riječi na ekranu" value={cap.group} min={1} max={8} onChange={(v) => setCap({ group: v })} />
+              ) : (
+                <p className="cs-hint">Cijeli titl se prikazuje odjednom, bez isticanja riječi.</p>
+              )}
+            </Group>
+            {modern && (
+              <Group title="Isticanje aktivne riječi">
+                <div className="st-effects" role="radiogroup" aria-label="Isticanje aktivne riječi">
+                  {EFFECTS.map(([k, n]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      aria-checked={cap.effect === k}
+                      onClick={() => setCap({ effect: k })}
+                    >
+                      <Sample style={{ ...cap, effect: k, opacity: 0 }} only />
+                      <span>{n}</span>
+                    </button>
+                  ))}
+                </div>
+                <ColorRow label="Boja aktivne riječi" value={cap.highlight || '#ffda6b'} onChange={(v) => setCap({ highlight: v })} />
+                {cap.effect === 'box' && (
+                  <ColorRow label="Tekst u piluli" value={cap.activeText} onChange={(v) => setCap({ activeText: v })} />
+                )}
+              </Group>
+            )}
+          </>
         )}
-        <Field label="Boja podloge">
-          <input type="color" value={cap.background} onChange={(e) => setCap({ background: e.target.value })} />
-        </Field>
-        <label className="cs-check">
-          <input type="checkbox" checked={cap.bold} onChange={(e) => setCap({ bold: e.target.checked })} />
-          Podebljano
-        </label>
-        <label className="cs-check">
-          <input type="checkbox" checked={cap.uppercase} onChange={(e) => setCap({ uppercase: e.target.checked })} />
-          VELIKA SLOVA
-        </label>
-      </div>
-      <Slider label="Veličina" value={cap.size} min={16} max={180} onChange={(v) => setCap({ size: v })} unit=" px" />
-      <Slider label="Prozirnost podloge" value={cap.opacity} min={0} max={1} step={0.05} onChange={(v) => setCap({ opacity: v })} />
-      <div className="cs-grid2 cs-pair">
-        <Slider label="Obrub" value={cap.outline} min={0} max={18} onChange={(v) => setCap({ outline: v })} />
-        <Field label="Boja obruba">
-          <input type="color" value={cap.outlineColor} onChange={(e) => setCap({ outlineColor: e.target.value })} />
-        </Field>
-        <Slider label="Sjena" value={cap.shadow} min={0} max={32} onChange={(v) => setCap({ shadow: v })} />
-        <Field label="Boja sjene">
-          <input type="color" value={cap.shadowColor} onChange={(e) => setCap({ shadowColor: e.target.value })} />
-        </Field>
-      </div>
-      <Slider label="Maks. redova" value={cap.lines} min={1} max={5} onChange={(v) => setCap({ lines: v })} />
 
-      <h3>Pozicija</h3>
-      <Slider label="Vertikalno" value={Math.round(cap.y * 100)} min={0} max={95} onChange={(v) => setCap({ y: v / 100 })} unit="%" />
-      <Slider
-        label="Širina titla"
-        value={Math.round(cap.w * 100)}
-        min={20}
-        max={100}
-        onChange={(v) => setCap({ w: v / 100, x: Math.max(0, (1 - v / 100) / 2) })}
-        unit="%"
-      />
-      <p className="cs-hint">Titl možete i povući mišem direktno na videu.</p>
+        {current === 'text' && (
+          <>
+            <Group title="Font">
+              <Field label="Font">
+                <select value={cap.font} onChange={(e) => setCap({ font: e.target.value })}>
+                  {fonts.map(([k, n]) => (
+                    <option key={k} value={k}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Slider label="Veličina" value={cap.size} min={16} max={180} onChange={(v) => setCap({ size: v })} unit=" px" />
+              <div className="st-row">
+                <Toggle label="Podebljano" on={!!cap.bold} set={(bold) => setCap({ bold })} />
+                <Toggle label="VELIKA SLOVA" on={!!cap.uppercase} set={(uppercase) => setCap({ uppercase })} />
+              </div>
+            </Group>
+            <Group title="Raspored teksta">
+              <div className="st-line">
+                <span>Poravnanje</span>
+                <Segmented
+                  label="Poravnanje"
+                  value={cap.align}
+                  set={(align) => setCap({ align })}
+                  options={[
+                    ['left', <AlignLeft size={15} />, 'Lijevo'],
+                    ['center', <AlignCenter size={15} />, 'Centar'],
+                    ['right', <AlignRight size={15} />, 'Desno'],
+                  ]}
+                />
+              </div>
+              <Slider label="Najviše redova" value={cap.lines} min={1} max={5} onChange={(v) => setCap({ lines: v })} />
+            </Group>
+          </>
+        )}
+
+        {current === 'color' && (
+          <>
+            <Group title="Tekst">
+              <ColorRow label="Boja teksta" value={cap.color} onChange={(v) => setCap({ color: v })} />
+              {modern && (
+                <ColorRow label="Aktivna riječ" value={cap.highlight || '#ffda6b'} onChange={(v) => setCap({ highlight: v })} />
+              )}
+            </Group>
+            <Group title="Podloga">
+              <ColorRow label="Boja podloge" value={cap.background} onChange={(v) => setCap({ background: v })} />
+              <Slider label="Prozirnost podloge" value={pct(cap.opacity)} min={0} max={100} step={5} unit="%" onChange={(v) => setCap({ opacity: v / 100 })} />
+            </Group>
+            <Group title="Obrub">
+              <ColorRow label="Boja obruba" value={cap.outlineColor} onChange={(v) => setCap({ outlineColor: v })} />
+              <Slider label="Obrub" value={cap.outline} min={0} max={18} unit=" px" onChange={(v) => setCap({ outline: v })} />
+            </Group>
+            <Group title="Sjena">
+              <ColorRow label="Boja sjene" value={cap.shadowColor} onChange={(v) => setCap({ shadowColor: v })} />
+              <Slider label="Sjena" value={cap.shadow} min={0} max={32} unit=" px" onChange={(v) => setCap({ shadow: v })} />
+            </Group>
+          </>
+        )}
+
+        {current === 'place' && (
+          <Group title="Mjesto na videu">
+            <Segmented
+              label="Brzo pozicioniranje"
+              value={cap.y < 0.3 ? 'top' : cap.y < 0.6 ? 'mid' : 'low'}
+              set={(k) => setCap({ y: k === 'top' ? 0.1 : k === 'mid' ? 0.42 : 0.7 })}
+              options={[
+                ['top', 'Gore'],
+                ['mid', 'Sredina'],
+                ['low', 'Dole'],
+              ]}
+            />
+            <Slider label="Vertikalno" value={pct(cap.y)} min={0} max={95} onChange={(v) => setCap({ y: v / 100 })} unit="%" />
+            <Slider
+              label="Širina titla"
+              value={pct(cap.w)}
+              min={20}
+              max={100}
+              onChange={(v) => setCap({ w: v / 100, x: Math.max(0, (1 - v / 100) / 2) })}
+              unit="%"
+            />
+            <p className="cs-hint">Titl možete i povući mišem direktno na videu.</p>
+          </Group>
+        )}
+
+        {extra.find(([k]) => k === current)?.[2]}
+      </div>
     </div>
   )
 }

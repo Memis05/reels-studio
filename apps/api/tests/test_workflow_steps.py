@@ -51,11 +51,17 @@ def test_review_cleaning_and_apply(client, project):
     assert edited["segments"][1]["text"] == "Danas govorimo o strpljenju."
 
 
-def test_retext_keeps_word_timing_when_count_matches():
+def test_retext_keeps_word_timing_for_karaoke():
     seg = dict(id=1, start=0, end=2, text="a b", words=[
         dict(start=0, end=1, word="a"), dict(start=1, end=2, word="b")])
     assert [w["word"] for w in review.retext(seg, "A B")["words"]] == ["A", "B"]
-    assert review.retext(seg, "A B C")["words"] == []
+    # A changed word count no longer drops the timing: unchanged words keep theirs and
+    # the inserted word shares the time of its neighbours, so highlighting still works.
+    words = review.retext(seg, "A B C")["words"]
+    assert [w["word"] for w in words] == ["A", "B", "C"]
+    assert words[0] == dict(start=0, end=1, word="A")
+    assert all(seg["start"] <= w["start"] < w["end"] <= seg["end"] for w in words)
+    assert all(a["end"] <= b["start"] for a, b in zip(words, words[1:]))
 
 
 def test_transcript_documents(client, project):
