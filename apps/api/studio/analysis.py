@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from fastapi import APIRouter
@@ -434,7 +435,14 @@ def perform(jid, pid, kind, args):
             candidates.extend(
                 v for j, v in enumerate(valid) if j in checked["supported"]
             )
-    return [("suggestion", v) for v in rank(candidates)]
+    created = time.time()
+    return [
+        (
+            "suggestion",
+            {**v, "created": created, "minimum": args["minimum"], "maximum": args["maximum"]},
+        )
+        for v in rank(candidates)
+    ]
 
 
 @router.get("/api/projects/{pid}/suggestions/{sid}/thumbnail")

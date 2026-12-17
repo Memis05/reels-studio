@@ -33,11 +33,45 @@ import {
   MoreHorizontal,
   X,
   Clapperboard,
+  ArrowLeft,
+  Crop,
+  Layers,
+  Library,
+  Type,
+  Scan,
+  ArrowLeftToLine,
+  ArrowRightToLine,
 } from 'lucide-react'
 import { api, root, source } from './api'
 import { Player } from './player'
-import { Editor } from './editor'
 import { AiPanel, GeneratePanel, HighlightsPanel, Proposal, PublishPanel, Range } from './steps'
+import {
+  CAPTION_DEFAULTS,
+  CaptionStyleEditor,
+  CaptionText,
+  Field,
+  PRESETS,
+  Seg,
+  Slider,
+  Word,
+  captionAt,
+  useFont,
+} from './captions'
+import {
+  CaptionsPanel,
+  ClipPanel,
+  LayersPanel,
+  LibraryPanel,
+  ReelStage,
+  ReelState,
+  bumperLength,
+  layerName,
+  newLayer,
+  useCatalog,
+  useReel,
+} from './reel'
+import { HighlightsGallery } from './gallery'
+import './reels.css'
 import './studio.css'
 import './project.css'
 
@@ -47,6 +81,12 @@ const STEPS = [
   ['ai', Sparkles, '3 · AI dorada', 'Pošalji titlove ili dio na AI poboljšanje'],
   ['highlights', Scissors, '4 · Highlights i reels', 'AI prijedlozi isječaka, layeri, intro/outro'],
   ['publish', Send, '5 · Objava', 'Generisani reelsi: Instagram, Facebook, TikTok, YouTube'],
+] as const
+const REEL_TABS = [
+  ['reel-clip', Crop, 'Isječak', 'Trajanje, format i kadar'],
+  ['reel-captions', Type, 'Titlovi', 'Stil i pattern titlova'],
+  ['reel-library', Library, 'Biblioteka', 'Intro, outro, overlay i fontovi'],
+  ['reel-layers', Layers, 'Layeri', 'Tekst, naslovi i oblici preko videa'],
 ] as const
 const FILM = 240 // frames in the server filmstrip (timeline.FRAMES)
 const JOB_NAMES: Record<string, string> = {
@@ -58,15 +98,6 @@ const JOB_NAMES: Record<string, string> = {
   proxy: 'Proxy',
 }
 
-type Word = { start: number; end: number; word: string }
-type Seg = {
-  id: number
-  start: number
-  end: number
-  text: string
-  words: Word[]
-  speaker?: string | null
-}
 type Dict = Record<string, any>
 type Report = (s: string) => void
 
@@ -166,70 +197,6 @@ function regroup(rows: Seg[], maxWords: number, maxGap = 0.7): Seg[] {
   }
   return out.filter((s) => s.end - s.start > 0.001 && s.text.trim())
 }
-
-function captionAt(rows: Seg[], t: number, cap: Dict) {
-  const s = rows.find((s) => s.start <= t && t < s.end)
-  if (!s) return null
-  if (cap.mode === 'modern' && s.words.length) {
-    const pos = s.words.findIndex((w) => w.start <= t && t < w.end)
-    if (pos < 0) return null
-    const begin = Math.floor(pos / cap.group) * cap.group
-    return {
-      seg: s,
-      words: s.words.slice(begin, begin + cap.group).map((w) => w.word.trim()),
-      highlight: pos - begin,
-    }
-  }
-  return { seg: s, words: tokens(s.text), highlight: -1 }
-}
-
-const PRESETS: { name: string; hint: string; style: Dict }[] = [
-  {
-    name: 'CaptionForge karaoke',
-    hint: 'Blinker · riječ po riječ · zeleni highlight',
-    style: {
-      font: 'Blinker', size: 72, color: '#ffffff', highlight: '#128c7d',
-      mode: 'modern', group: 3, opacity: 0, outline: 0, shadow: 3, lines: 2,
-      y: 0.68, x: 0.06, w: 0.88, align: 'center', bold: true,
-    },
-  },
-  {
-    name: 'Klasični box',
-    hint: 'Cijela rečenica na tamnoj podlozi',
-    style: {
-      font: 'Arial', size: 54, color: '#ffffff', highlight: '#ffda6b',
-      mode: 'classic', group: 4, opacity: 0.6, background: '#000000',
-      outline: 0, shadow: 0, lines: 2, y: 0.78, x: 0.08, w: 0.84, align: 'center', bold: true,
-    },
-  },
-  {
-    name: 'Bold žuti',
-    hint: 'Debeli obrub i žuta aktivna riječ',
-    style: {
-      font: 'Arial', size: 66, color: '#ffffff', highlight: '#ffd400',
-      mode: 'modern', group: 4, opacity: 0, outline: 5, shadow: 0, lines: 2,
-      y: 0.66, x: 0.06, w: 0.88, align: 'center', bold: true,
-    },
-  },
-  {
-    name: 'Neon ljubičasti',
-    hint: 'Dvije riječi, ljubičasti akcenat',
-    style: {
-      font: 'Blinker', size: 80, color: '#ffffff', highlight: '#a855f7',
-      mode: 'modern', group: 2, opacity: 0, outline: 3, shadow: 4, lines: 1,
-      y: 0.62, x: 0.06, w: 0.88, align: 'center', bold: true,
-    },
-  },
-  {
-    name: 'Minimal',
-    hint: 'Elegantni serif bez podloge',
-    style: {
-      font: 'Georgia', size: 48, color: '#f5f5f5', highlight: '#ffffff',
-      mode: 'classic', group: 4, opacity: 0, outline: 0, shadow: 2, lines: 2,
-      y: 0.8, x: 0.1, w: 0.8, align: 'center', bold: false,
-    },
-  },
-]
 
 const FORMATS = [
   ['original', 'Original'],
@@ -399,7 +366,15 @@ function StudioEditor({
   const [clip, setClip] = useState<Dict>(clip0)
   const [tab, setTab] = useState<string | null>(edited?.segments?.length ? 'captions' : 'generate')
   const [range, setRange] = useState<Range>(null)
-  const [reelEditor, setReelEditor] = useState(false)
+  const [reelId, setReelId] = useState<string | null>(null)
+  const reel = useReel(p, reelId, report)
+  const rclip = reelId ? reel.clip : null
+  const [rtarget, rchoose] = useState('crop')
+  const [safe, setSafe] = useState(false)
+  const [hover, setHover] = useState<string | null>(null)
+  const [focusSug, setFocusSug] = useState<string | null>(null)
+  const [focus, setFocus] = useState<{ start: number; end: number; key: string } | undefined>()
+  const catalog = useCatalog()
   const [selected, select] = useState<number | null>(null)
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -492,11 +467,23 @@ function StudioEditor({
   const cap = clip.captions
   const setCap = (patch: Dict) => setClip((c) => ({ ...c, captions: { ...c.captions, ...patch } }))
 
+  // While a reel is open, playback stays inside its range.
+  const bounds = useRef<[number, number] | null>(null)
+  bounds.current = rclip ? [rclip.start, rclip.end] : null
+
   // Smooth playhead while playing.
   useEffect(() => {
     let frame = 0
     const tick = () => {
-      if (video.current) setTime(video.current.currentTime)
+      const v = video.current,
+        b = bounds.current
+      if (v) {
+        if (b && !v.paused && v.currentTime >= b[1]) {
+          v.pause()
+          v.currentTime = b[1]
+        }
+        setTime(v.currentTime)
+      }
       frame = requestAnimationFrame(tick)
     }
     if (playing) frame = requestAnimationFrame(tick)
@@ -514,8 +501,11 @@ function StudioEditor({
   const toggle = useCallback(() => {
     const v = video.current
     if (!v) return
-    if (v.paused) v.play().catch((e) => report(String(e)))
-    else v.pause()
+    const b = bounds.current
+    if (v.paused) {
+      if (b && (v.currentTime < b[0] || v.currentTime >= b[1] - 0.03)) v.currentTime = b[0]
+      v.play().catch((e) => report(String(e)))
+    } else v.pause()
   }, [report])
 
   const nextId = () => Math.max(0, ...rows.map((s) => s.id)) + 1
@@ -595,9 +585,23 @@ function StudioEditor({
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable) return
+      if (document.querySelector('.pe-modal')) return
       if (e.code === 'Space') {
         e.preventDefault()
         toggle()
+      } else if (rclip) {
+        const key = e.key.toLowerCase()
+        if ((e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y')) {
+          e.preventDefault()
+          if (key === 'y' || e.shiftKey) reel.redo()
+          else reel.undo()
+        } else if (key === 'i' && !e.ctrlKey) markIn()
+        else if (key === 'o' && !e.ctrlKey) markOut()
+        else if (e.key === 'Delete' && rclip.layers.some((l: Dict) => l.id === rtarget)) {
+          reel.commit((c) => ({ ...c, layers: c.layers.filter((l: Dict) => l.id !== rtarget) }))
+          rchoose('crop')
+        } else if (e.key === 'ArrowLeft') seek(time - (e.shiftKey ? 5 : 1 / 25))
+        else if (e.key === 'ArrowRight') seek(time + (e.shiftKey ? 5 : 1 / 25))
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         if (e.shiftKey) hist.redo()
@@ -669,21 +673,148 @@ function StudioEditor({
     publish: '5 · Reelsi i objava',
     settings: 'Stil i postavke titlova',
     export: 'Preuzmi cijeli video',
+    'reel-clip': 'Reels · Isječak',
+    'reel-captions': 'Reels · Titlovi',
+    'reel-library': 'Reels · Biblioteka',
+    'reel-layers': 'Reels · Layeri',
   }
-  const openEditor = () => {
+  const studioCaptions = clip.captions
+  function openReel(id: string, clips: Dict[] = p.clip) {
+    const c = clips.find((x: Dict) => x.id === id)
     video.current?.pause()
-    setReelEditor(true)
+    rchoose('crop')
+    sessionStorage.setItem('reels.open.' + p.id, id)
+    setReelId(id)
+    setTab('reel-clip')
+    if (c) {
+      setFocus({ start: c.start, end: c.end, key: id + Date.now() })
+      seek(c.start)
+    }
+  }
+  // Reopen the reel that was being edited before a reload.
+  useEffect(() => {
+    const id = sessionStorage.getItem('reels.open.' + p.id)
+    if (id && p.clip.some((c: Dict) => c.id === id)) openReel(id)
+  }, [])
+  async function closeReel(next: string | null = 'highlights') {
+    await reel.flush()
+    video.current?.pause()
+    sessionStorage.removeItem('reels.open.' + p.id)
+    setReelId(null)
+    setTab(next)
+  }
+  /** New reels inherit the caption look chosen in the main editor. */
+  async function styleNew(clips: Dict[]) {
+    for (const c of clips)
+      await api(root(p) + '/clips/' + c.id, 'PUT', {
+        ...c,
+        captions: { ...c.captions, ...studioCaptions, visible: true },
+      })
+  }
+  async function make(ids: string[]) {
+    try {
+      if (!(await flushClip())) return
+      const clips = await api(root(p) + '/clips/select', 'POST', { ids })
+      await styleNew(clips)
+      await client.invalidateQueries({ queryKey: ['project', p.id] })
+      report(clips.length > 1 ? clips.length + ' reelsa je napravljeno.' : 'Reels je napravljen.')
+      openReel(clips[0].id, clips)
+    } catch (e) {
+      report(String(e))
+    }
+  }
+  async function makeFromRange(r: { start: number; end: number }) {
+    try {
+      if (!(await flushClip())) return
+      const n = p.clip.filter((c: Dict) => !c.social?.studio).length + 1
+      const c = await api(root(p) + '/clips', 'POST', { title: 'Reels ' + n, start: r.start, end: r.end })
+      await styleNew([c])
+      await client.invalidateQueries({ queryKey: ['project', p.id] })
+      setRange(null)
+      openReel(c.id, [c])
+    } catch (e) {
+      report(String(e))
+    }
+  }
+  async function removeSuggestions(ids: string[]) {
+    try {
+      await Promise.all(ids.map((id) => api(root(p) + '/suggestions/' + encodeURIComponent(id), 'DELETE')))
+      await client.invalidateQueries({ queryKey: ['project', p.id] })
+      report(ids.length > 1 ? ids.length + ' prijedloga uklonjeno.' : 'Prijedlog uklonjen.')
+    } catch (e) {
+      report(String(e))
+    }
+  }
+  function markIn() {
+    if (!rclip) return
+    if (time >= rclip.end - 0.5) return report('Početak mora biti prije kraja reelsa.')
+    reel.commit((c) => ({ ...c, start: round3(Math.max(0, time)) }))
+  }
+  function markOut() {
+    if (!rclip) return
+    if (time <= rclip.start + 0.5) return report('Kraj mora biti poslije početka reelsa.')
+    reel.commit((c) => ({ ...c, end: round3(Math.min(duration, time)) }))
+  }
+  function addLayer(type: string) {
+    if (!rclip) return
+    const l = newLayer(type, Math.max(0, Math.min(rclip.end - rclip.start - 0.1, time - rclip.start)))
+    reel.commit((c) => ({ ...c, layers: [...c.layers, l] }))
+    rchoose(l.id)
+    setTab('reel-layers')
+  }
+  async function renderReel(preview: boolean) {
+    if (!rclip) return
+    if (!(await flushRows()) || !(await reel.flush())) return
+    try {
+      await api(root(p) + '/render', 'POST', { ids: [rclip.id], preview, quality: 'standard', confirm: true })
+      report(preview ? 'Testni preview reelsa (5 s) je u redu.' : 'Generisanje reelsa je pokrenuto.')
+      client.invalidateQueries()
+      await closeReel('publish')
+    } catch (e) {
+      report(String(e))
+    }
+  }
+  const chooseTarget = (t: string) => {
+    rchoose(t)
+    if (!tab) return
+    if (t === 'captions') setTab('reel-captions')
+    else if (t !== 'crop') setTab('reel-layers')
   }
 
+  const reels = p.clip.filter((c: Dict) => !c.social?.studio)
+  const gallery = !rclip && tab === 'highlights'
+  const analysing = jobs.some((j) => j.kind === 'analysis' && ['queued', 'running'].includes(j.status))
+  const reelStatus =
+    reel.state === 'error'
+      ? 'Greška pri spremanju reelsa'
+      : reel.state === 'saving'
+        ? 'Spremanje…'
+        : reel.state === 'dirty'
+          ? 'Nespremljene izmjene'
+          : 'Reels spremljen'
+
   return (
-    <div className={'cs pe' + (tab ? '' : ' no-panel')}>
+    <div className={'cs pe' + (tab ? '' : ' no-panel') + (rclip ? ' pe-reel-mode' : '')}>
       <header className="pe-top">
-        <div className="pe-top-l">
-          <button className="pe-icon" aria-label="Nazad na projekte" title="Nazad na projekte" onClick={() => go('Projekti')}>
-            <PanelLeft size={17} />
-          </button>
-          <h1 title={p.name}>{p.name}</h1>
-        </div>
+        {rclip ? (
+          <div className="pe-top-l">
+            <button className="pe-icon" aria-label="Nazad na highlights" title="Nazad na highlights" onClick={() => closeReel()}>
+              <ArrowLeft size={17} />
+            </button>
+            <h1 title={p.name + ' / ' + rclip.title}>
+              <span className="pe-crumb">{p.name}</span>
+              <span className="pe-crumb-sep">/</span>
+              <Clapperboard size={14} /> {rclip.title}
+            </h1>
+          </div>
+        ) : (
+          <div className="pe-top-l">
+            <button className="pe-icon" aria-label="Nazad na projekte" title="Nazad na projekte" onClick={() => go('Projekti')}>
+              <PanelLeft size={17} />
+            </button>
+            <h1 title={p.name}>{p.name}</h1>
+          </div>
+        )}
         <div className="pe-top-r">
           {running.map((j) => (
             <span className="pe-job" key={j.id}>
@@ -691,101 +822,206 @@ function StudioEditor({
               {JOB_NAMES[j.kind] || j.kind} {Math.round((j.progress || 0) * 100)}%
             </span>
           ))}
-          <span className={'pe-icon pe-save ' + saveState} title={status} aria-label={status}>
-            {saveState === 'saving' || clipState === 'saving' ? <Loader2 size={16} className="pe-spin" /> : <Check size={16} />}
-          </span>
-          <button className="pe-icon" aria-label="Poništi" title="Poništi (Ctrl+Z)" onClick={hist.undo}>
-            <Undo2 size={16} />
-          </button>
-          <button className="pe-icon" aria-label="Ponovi" title="Ponovi (Ctrl+Shift+Z)" onClick={hist.redo}>
-            <Redo2 size={16} />
-          </button>
-          <button
-            className="pe-icon"
-            aria-label="Cijeli ekran"
-            title="Cijeli ekran"
-            onClick={() => video.current?.parentElement?.requestFullscreen?.()}
-          >
-            <Maximize2 size={16} />
-          </button>
-          <button className="pe-download" onClick={() => setTab('export')}>
-            <Download size={15} /> Download
-          </button>
-          <button
-            className={'pe-icon' + (exact ? ' on' : '')}
-            aria-label="Tačan render previewa"
-            title={exact ? 'Isključi tačan render previewa' : 'Tačan render previewa (isto kao MP4)'}
-            onClick={() => setExact(!exact)}
-          >
-            <MoreHorizontal size={17} />
-          </button>
+          {rclip ? (
+            <>
+              <span className={'pe-icon pe-save ' + reel.state} title={reelStatus} aria-label={reelStatus}>
+                {reel.state === 'saving' ? <Loader2 size={16} className="pe-spin" /> : <Check size={16} />}
+              </span>
+              <button className="pe-icon" aria-label="Poništi" title="Poništi (Ctrl+Z)" onClick={reel.undo}>
+                <Undo2 size={16} />
+              </button>
+              <button className="pe-icon" aria-label="Ponovi" title="Ponovi (Ctrl+Shift+Z)" onClick={reel.redo}>
+                <Redo2 size={16} />
+              </button>
+              <button
+                className={'pe-icon' + (safe ? ' on' : '')}
+                aria-label="Sigurne zone"
+                aria-pressed={safe}
+                title="Sigurne zone za Instagram/TikTok"
+                onClick={() => setSafe(!safe)}
+              >
+                <Scan size={16} />
+              </button>
+              <button className="pe-ghost sm" onClick={() => renderReel(true)}>
+                Testni preview
+              </button>
+              <button className="pe-download" onClick={() => renderReel(false)}>
+                <Film size={15} /> Generiši reels
+              </button>
+            </>
+          ) : (
+            <>
+              <span className={'pe-icon pe-save ' + saveState} title={status} aria-label={status}>
+                {saveState === 'saving' || clipState === 'saving' ? <Loader2 size={16} className="pe-spin" /> : <Check size={16} />}
+              </span>
+              <button className="pe-icon" aria-label="Poništi" title="Poništi (Ctrl+Z)" onClick={hist.undo}>
+                <Undo2 size={16} />
+              </button>
+              <button className="pe-icon" aria-label="Ponovi" title="Ponovi (Ctrl+Shift+Z)" onClick={hist.redo}>
+                <Redo2 size={16} />
+              </button>
+              <button
+                className="pe-icon"
+                aria-label="Cijeli ekran"
+                title="Cijeli ekran"
+                onClick={() => video.current?.parentElement?.requestFullscreen?.()}
+              >
+                <Maximize2 size={16} />
+              </button>
+              <button className="pe-download" onClick={() => setTab('export')}>
+                <Download size={15} /> Download
+              </button>
+              <button
+                className={'pe-icon' + (exact ? ' on' : '')}
+                aria-label="Tačan render previewa"
+                title={exact ? 'Isključi tačan render previewa' : 'Tačan render previewa (isto kao MP4)'}
+                onClick={() => setExact(!exact)}
+              >
+                <MoreHorizontal size={17} />
+              </button>
+            </>
+          )}
         </div>
       </header>
 
-      <div className="pe-main" inert={reelEditor}>
+      <div className="pe-main">
         <nav className="pe-rail" aria-label="Koraci projekta">
           <div className="pe-rail-group">
-            {STEPS.map(([k, Icon, label, hint]) => (
+            {STEPS.map(([k, Icon, label, hint]) => {
+              const on = rclip ? k === 'highlights' : tab === k
+              return (
+                <button
+                  key={k}
+                  aria-label={label}
+                  aria-pressed={on}
+                  className={on ? 'on' : ''}
+                  onClick={() => (rclip ? closeReel(k) : setTab(tab === k ? null : k))}
+                >
+                  <Icon size={19} />
+                  <span className="pe-tip" role="tooltip">
+                    <b>{label}</b>
+                    <small>{rclip && k === 'highlights' ? 'Nazad na listu reelsa' : hint}</small>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          {rclip ? (
+            <div className="pe-rail-group pe-rail-reel" aria-label="Reels editor">
+              {REEL_TABS.map(([k, Icon, label, hint]) => (
+                <button
+                  key={k}
+                  aria-label={'Reels: ' + label}
+                  aria-pressed={tab === k}
+                  className={tab === k ? 'on' : ''}
+                  onClick={() => setTab(tab === k ? null : k)}
+                >
+                  <Icon size={18} />
+                  <span className="pe-tip" role="tooltip">
+                    <b>{label}</b>
+                    <small>{hint}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="pe-rail-group">
               <button
-                key={k}
-                aria-label={label}
-                aria-pressed={tab === k}
-                className={tab === k ? 'on' : ''}
-                onClick={() => setTab(tab === k ? null : k)}
+                aria-label="Postavke titlova"
+                aria-pressed={tab === 'settings'}
+                className={tab === 'settings' ? 'on' : ''}
+                onClick={() => setTab(tab === 'settings' ? null : 'settings')}
               >
-                <Icon size={19} />
+                <Settings size={19} />
                 <span className="pe-tip" role="tooltip">
-                  <b>{label}</b>
-                  <small>{hint}</small>
+                  <b>Postavke titlova</b>
+                  <small>Stil, raspored riječi, SRT</small>
                 </span>
               </button>
-            ))}
-          </div>
-          <div className="pe-rail-group">
-            <button
-              aria-label="Postavke titlova"
-              aria-pressed={tab === 'settings'}
-              className={tab === 'settings' ? 'on' : ''}
-              onClick={() => setTab(tab === 'settings' ? null : 'settings')}
-            >
-              <Settings size={19} />
-              <span className="pe-tip" role="tooltip">
-                <b>Postavke titlova</b>
-                <small>Stil, raspored riječi, SRT</small>
-              </span>
-            </button>
-          </div>
+            </div>
+          )}
         </nav>
 
-        <section className="pe-stage">
-          <Stage
-            p={p}
-            clip={clip}
-            rows={rows}
-            time={time}
-            video={video}
-            exact={exact}
-            setCap={setCap}
-            onPlay={() => setPlaying(true)}
-            onPause={() => {
-              setPlaying(false)
-              if (video.current) setTime(video.current.currentTime)
-            }}
-            onSeeked={() => video.current && setTime(video.current.currentTime)}
-          />
-          <button className="pe-play" aria-label={playing ? 'Pauza' : 'Reprodukuj'} onClick={toggle}>
-            {playing ? <Pause size={17} /> : <Play size={17} />}
-          </button>
-        </section>
+        {rclip ? (
+          <section className="pe-stage pe-stage-reel" aria-label="Reels editor">
+            <ReelStage
+              p={p}
+              clip={rclip}
+              rows={rows}
+              time={time}
+              video={video}
+              target={rtarget}
+              choose={chooseTarget}
+              reel={reel}
+              safe={safe}
+              onPlay={() => setPlaying(true)}
+              onPause={() => {
+                setPlaying(false)
+                if (video.current) setTime(video.current.currentTime)
+              }}
+              onSeeked={() => video.current && setTime(video.current.currentTime)}
+            />
+            <button className="pe-play" aria-label={playing ? 'Pauza' : 'Reprodukuj reels'} onClick={toggle}>
+              {playing ? <Pause size={17} /> : <Play size={17} />}
+            </button>
+            <span className="pe-reel-time">
+              {stamp(Math.max(0, time - rclip.start))} / {stamp(rclip.end - rclip.start)}
+            </span>
+          </section>
+        ) : (
+          <section className="pe-stage" hidden={gallery}>
+            <Stage
+              p={p}
+              clip={clip}
+              rows={rows}
+              time={time}
+              video={video}
+              exact={exact}
+              setCap={setCap}
+              onPlay={() => setPlaying(true)}
+              onPause={() => {
+                setPlaying(false)
+                if (video.current) setTime(video.current.currentTime)
+              }}
+              onSeeked={() => video.current && setTime(video.current.currentTime)}
+            />
+            <button className="pe-play" aria-label={playing ? 'Pauza' : 'Reprodukuj'} onClick={toggle}>
+              {playing ? <Pause size={17} /> : <Play size={17} />}
+            </button>
+          </section>
+        )}
+        {gallery && (
+          <section className="pe-gallery-wrap" aria-label="Reels prijedlozi">
+            <HighlightsGallery
+              p={p}
+              focus={focusSug}
+              hover={hover}
+              setHover={setHover}
+              make={make}
+              openReel={(id) => openReel(id)}
+              remove={removeSuggestions}
+              showPanel={() => setTab('highlights')}
+              generating={analysing}
+            />
+          </section>
+        )}
 
         {tab && (
           <aside className="pe-panel" aria-label={panelTitle[tab]}>
             <div className="pe-panel-head">
               <strong>{panelTitle[tab]}</strong>
-              <button className="pe-icon" aria-label="Zatvori panel" onClick={() => setTab(null)}>
+              <button className="pe-icon" aria-label="Zatvori panel" onClick={() => setTab(rclip || tab !== 'highlights' ? null : 'highlights')}>
                 <X size={16} />
               </button>
             </div>
+            {rclip && tab === 'reel-clip' && <ClipPanel p={p} reel={reel} report={report} />}
+            {rclip && tab === 'reel-captions' && <CaptionsPanel p={p} reel={reel} studio={clip} />}
+            {rclip && tab === 'reel-library' && (
+              <LibraryPanel p={p} reel={reel} report={report} time={time} choose={chooseTarget} />
+            )}
+            {rclip && tab === 'reel-layers' && (
+              <LayersPanel p={p} reel={reel} target={rtarget} choose={rchoose} time={time} />
+            )}
             {tab === 'generate' && (
               <GeneratePanel
                 p={p}
@@ -830,23 +1066,18 @@ function StudioEditor({
                 seek={seek}
               />
             )}
-            {tab === 'highlights' && (
+            {tab === 'highlights' && !rclip && (
               <HighlightsPanel
                 p={p}
                 jobs={jobs}
                 report={report}
                 flush={flushRows}
-                openEditor={openEditor}
-                preview={(r) => {
-                  setRange(r)
-                  if (r) {
-                    seek(r.start)
-                    video.current?.play().catch(() => {})
-                  }
-                }}
+                range={range}
+                setRange={setRange}
+                makeFromRange={makeFromRange}
               />
             )}
-            {tab === 'publish' && <PublishPanel p={p} jobs={jobs} report={report} openEditor={openEditor} />}
+            {tab === 'publish' && <PublishPanel p={p} jobs={jobs} report={report} openEditor={(id) => openReel(id)} />}
             {tab === 'settings' && (
               <div className="pe-body">
                 <StylePanel clip={clip} setClip={setClip} cap={cap} setCap={setCap} media={media} p={p} />
@@ -890,34 +1121,74 @@ function StudioEditor({
         add={add}
         remove={() => remove(target)}
         playing={playing}
-        range={tab === 'generate' || tab === 'ai' || tab === 'highlights' ? range : null}
+        range={!rclip && (tab === 'generate' || tab === 'ai' || tab === 'highlights') ? range : null}
         setRange={setRange}
         marks={proposals}
+        focus={focus}
+        reel={
+          rclip
+            ? {
+                state: reel,
+                clip: rclip,
+                target: rtarget,
+                choose: chooseTarget,
+                intro: bumperLength(p, rclip.intro, catalog.data),
+                outro: bumperLength(p, rclip.outro, catalog.data),
+                name: (l: Dict) => layerName(l, p),
+              }
+            : undefined
+        }
+        tools={
+          rclip ? (
+            <>
+              <button onClick={() => addLayer('text')} title="Dodaj tekst na playheadu">
+                <Type size={16} /> Tekst
+              </button>
+              <button onClick={() => addLayer('title')} title="Dodaj naslov na playheadu">
+                <Plus size={16} /> Naslov
+              </button>
+              <button onClick={() => setTab('reel-library')} title="Intro, outro i overlay iz biblioteke">
+                <Library size={16} /> Biblioteka
+              </button>
+              <button
+                disabled={!rclip.layers.some((l: Dict) => l.id === rtarget)}
+                onClick={() => {
+                  reel.commit((c) => ({ ...c, layers: c.layers.filter((l: Dict) => l.id !== rtarget) }))
+                  rchoose('crop')
+                }}
+                title="Obriši odabrani layer (Delete)"
+              >
+                <Trash2 size={16} /> Obriši
+              </button>
+              <span className="cs-sep" />
+              <button onClick={markIn} title="Početak reelsa na playheadu (I)">
+                <ArrowLeftToLine size={16} /> Početak
+              </button>
+              <button onClick={markOut} title="Kraj reelsa na playheadu (O)">
+                <ArrowRightToLine size={16} /> Kraj
+              </button>
+            </>
+          ) : undefined
+        }
+        undo={rclip ? reel.undo : hist.undo}
+        redo={rclip ? reel.redo : hist.redo}
+        highlights={
+          gallery
+            ? {
+                items: p.suggestion,
+                hover: hover ?? focusSug,
+                setHover,
+                pick: (id: string) => {
+                  setFocusSug(id)
+                  const s = p.suggestion.find((x: Dict) => x.id === id)
+                  if (s) seek(s.start)
+                },
+              }
+            : undefined
+        }
+        reels={!rclip && (tab === 'highlights' || tab === 'publish') ? reels : undefined}
+        openReel={(id) => openReel(id)}
       />
-
-      {reelEditor && (
-        <div className="pe-overlay" role="dialog" aria-label="Reels editor">
-          <div className="pe-overlay-head">
-            <strong>
-              <Clapperboard size={16} /> Reels editor
-            </strong>
-            <span className="pe-hint">Kadar, layeri (gradijent, tekst, logo), intro i outro</span>
-            <button className="pe-icon" aria-label="Zatvori reels editor" onClick={() => setReelEditor(false)}>
-              <X size={17} />
-            </button>
-          </div>
-          <div className="pe-overlay-body">
-            <Editor
-              p={p}
-              report={report}
-              go={() => {
-                setReelEditor(false)
-                setTab('publish')
-              }}
-            />
-          </div>
-        </div>
-      )}
     </div>
   )
 }
@@ -1163,48 +1434,6 @@ function CaptionCard({
   )
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="cs-field">
-      <span>{label}</span>
-      {children}
-    </label>
-  )
-}
-function Slider({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  onChange,
-  unit = '',
-}: {
-  label: string
-  value: number
-  min: number
-  max: number
-  step?: number
-  onChange: (v: number) => void
-  unit?: string
-}) {
-  return (
-    <label className="cs-field cs-slider">
-      <span>
-        {label} <b>{Math.round(value * 100) / 100 + unit}</b>
-      </span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(+e.target.value)}
-      />
-    </label>
-  )
-}
-
 function StylePanel({
   clip,
   setClip,
@@ -1220,100 +1449,10 @@ function StylePanel({
   media: Dict
   p: any
 }) {
-  const fonts = [
-    ['Blinker', 'Blinker (CaptionForge)'],
-    ['Arial', 'Arial'],
-    ['Georgia', 'Georgia'],
-    ...p.asset.filter((a: Dict) => a.type === 'font').map((a: Dict) => [a.id, a.name]),
-  ]
   const fmt = formatOf(clip, media)
   return (
     <div className="cs-style">
-      <h3>Predlošci titlova</h3>
-      <div className="cs-presets">
-        {PRESETS.map((pr) => (
-          <button key={pr.name} className="cs-preset" onClick={() => setCap(pr.style)}>
-            <span
-              className="cs-preset-sample"
-              style={{
-                fontFamily: cssFont(pr.style.font),
-                color: pr.style.color,
-                WebkitTextStroke: pr.style.outline ? '1px #111' : undefined,
-                background: pr.style.opacity ? 'rgba(0,0,0,.6)' : undefined,
-              }}
-            >
-              Aa <em style={{ color: pr.style.highlight }}>riječ</em>
-            </span>
-            <b>{pr.name}</b>
-            <small>{pr.hint}</small>
-          </button>
-        ))}
-      </div>
-
-      <h3>Animacija</h3>
-      <div className="cs-seg">
-        {[
-          ['modern', 'Karaoke (riječ po riječ)'],
-          ['classic', 'Cijela rečenica'],
-        ].map(([k, n]) => (
-          <button key={k} className={cap.mode === k ? 'on' : ''} onClick={() => setCap({ mode: k })}>
-            {n}
-          </button>
-        ))}
-      </div>
-      {cap.mode === 'modern' && (
-        <Slider label="Riječi na ekranu" value={cap.group} min={1} max={8} onChange={(v) => setCap({ group: v })} />
-      )}
-
-      <h3>Tekst</h3>
-      <div className="cs-grid2">
-        <Field label="Font">
-          <select value={cap.font} onChange={(e) => setCap({ font: e.target.value })}>
-            {fonts.map(([k, n]: string[]) => (
-              <option key={k} value={k}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Poravnanje">
-          <select value={cap.align} onChange={(e) => setCap({ align: e.target.value })}>
-            <option value="left">Lijevo</option>
-            <option value="center">Centar</option>
-            <option value="right">Desno</option>
-          </select>
-        </Field>
-        <Field label="Boja teksta">
-          <input type="color" value={cap.color} onChange={(e) => setCap({ color: e.target.value })} />
-        </Field>
-        <Field label="Aktivna riječ">
-          <input type="color" value={cap.highlight || '#ffda6b'} onChange={(e) => setCap({ highlight: e.target.value })} />
-        </Field>
-        <Field label="Boja podloge">
-          <input type="color" value={cap.background} onChange={(e) => setCap({ background: e.target.value })} />
-        </Field>
-        <Field label="Podebljano">
-          <input type="checkbox" checked={cap.bold} onChange={(e) => setCap({ bold: e.target.checked })} />
-        </Field>
-      </div>
-      <Slider label="Veličina" value={cap.size} min={16} max={180} onChange={(v) => setCap({ size: v })} unit=" px" />
-      <Slider label="Prozirnost podloge" value={cap.opacity} min={0} max={1} step={0.05} onChange={(v) => setCap({ opacity: v })} />
-      <Slider label="Obrub" value={cap.outline} min={0} max={18} onChange={(v) => setCap({ outline: v })} />
-      <Slider label="Sjena" value={cap.shadow} min={0} max={32} onChange={(v) => setCap({ shadow: v })} />
-      <Slider label="Maks. redova" value={cap.lines} min={1} max={5} onChange={(v) => setCap({ lines: v })} />
-
-      <h3>Pozicija</h3>
-      <Slider label="Vertikalno" value={Math.round(cap.y * 100)} min={0} max={95} onChange={(v) => setCap({ y: v / 100 })} unit="%" />
-      <Slider
-        label="Širina"
-        value={Math.round(cap.w * 100)}
-        min={20}
-        max={100}
-        onChange={(v) => setCap({ w: v / 100, x: Math.max(0, (1 - v / 100) / 2) })}
-        unit="%"
-      />
-      <p className="cs-hint">Titl možete i povući mišem direktno na videu.</p>
-
+      <CaptionStyleEditor cap={cap} setCap={setCap} p={p} />
       <h3>Format videa</h3>
       <div className="cs-grid2">
         <Field label="Format">
@@ -1484,22 +1623,6 @@ function ExportPanel({
   )
 }
 
-const loadedFonts = new Set<string>()
-function cssFont(font: string) {
-  if (font === 'Arial') return 'Arial, sans-serif'
-  if (font === 'Georgia') return 'Georgia, serif'
-  return `"cs-${font}", Arial, sans-serif`
-}
-function useFont(font: string, pid: string) {
-  useEffect(() => {
-    if (['Arial', 'Georgia'].includes(font) || loadedFonts.has(font)) return
-    loadedFonts.add(font)
-    const url = font === 'Blinker' ? '/api/fonts/blinker' : '/api/projects/' + pid + '/assets/' + font
-    const face = new FontFace('cs-' + font, `url(${url})`)
-    face.load().then((f) => document.fonts.add(f)).catch(() => loadedFonts.delete(font))
-  }, [font, pid])
-}
-
 function Stage({
   p,
   clip,
@@ -1542,7 +1665,6 @@ function Stage({
     ro.observe(el)
     return () => ro.disconnect()
   }, [W, H])
-  const k = size.w / W
   const current = cap.visible ? captionAt(rows, time, cap) : null
 
   // Exact server-side overlay (same rasterizer as the MP4 render), debounced.
@@ -1573,7 +1695,6 @@ function Stage({
     }
   }, [key])
 
-  const drag = useRef<{ y0: number; cy: number } | null>(null)
   const media = p.media
   const videoStyle: React.CSSProperties =
     clip.mode === 'crop'
@@ -1584,8 +1705,6 @@ function Stage({
           transformOrigin: `${clip.x * 100}% ${clip.y * 100}%`,
         }
       : { objectFit: 'contain' }
-  const pad = Math.max(2, Math.round(cap.w * W * 0.018)) * k
-  const lh = Math.ceil(cap.size * 1.22) * k
   return (
     <div className="cs-stage-area" ref={area}>
       <div
@@ -1628,69 +1747,41 @@ function Stage({
           <img className="cs-exact" src={png} alt="" />
         ) : (
           current && (
-            <div
-              className="cs-caption"
-              title="Povucite da pomjerite titl"
-              style={{
-                left: cap.x * size.w,
-                top: cap.y * size.h,
-                width: cap.w * size.w,
-                fontFamily: cssFont(cap.font),
-                fontWeight: cap.bold ? 700 : 400,
-                fontSize: cap.size * k,
-                lineHeight: lh + 'px',
-                textAlign: cap.align,
-                color: cap.color,
-              }}
-              onPointerDown={(e) => {
-                e.preventDefault()
-                ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
-                drag.current = { y0: e.clientY, cy: cap.y }
-              }}
-              onPointerMove={(e) => {
-                if (!drag.current || !size.h) return
-                const y = drag.current.cy + (e.clientY - drag.current.y0) / size.h
-                setCap({ y: Math.round(Math.max(0, Math.min(0.95, y)) * 1000) / 1000 })
-              }}
-              onPointerUp={() => (drag.current = null)}
-            >
-              <div
-                className="cs-caption-box"
-                style={{
-                  padding: pad,
-                  borderRadius: pad,
-                  background: cap.opacity
-                    ? cap.background + Math.round(cap.opacity * 255).toString(16).padStart(2, '0')
-                    : 'transparent',
-                  display: '-webkit-box',
-                  WebkitLineClamp: cap.lines,
-                  WebkitBoxOrient: 'vertical',
-                  overflow: 'hidden',
-                }}
-              >
-                {current.words.map((w, i) => (
-                  <span
-                    key={i}
-                    style={{
-                      color: i === current.highlight ? cap.highlight || '#ffda6b' : undefined,
-                      WebkitTextStroke: cap.outline ? `${cap.outline * 2 * k}px #111111` : undefined,
-                      paintOrder: 'stroke fill',
-                      textShadow: cap.shadow
-                        ? `${cap.shadow * k}px ${cap.shadow * k}px 0 #000`
-                        : undefined,
-                    }}
-                  >
-                    {w}
-                    {i < current.words.length - 1 ? ' ' : ''}
-                  </span>
-                ))}
-              </div>
-            </div>
+            <CaptionText
+              cap={{ ...CAPTION_DEFAULTS, ...cap }}
+              current={current}
+              size={size}
+              W={W}
+              onMove={(patch) => setCap(patch)}
+            />
           )
         )}
       </div>
     </div>
   )
+}
+
+type ReelTrack = {
+  state: ReelState
+  clip: Dict
+  target: string
+  choose: (t: string) => void
+  intro: number
+  outro: number
+  name: (l: Dict) => string
+}
+
+/** Greedy lanes so overlapping ranges stack instead of covering each other. */
+function lanes(items: Dict[], max = 3): [Dict, number][] {
+  const ends: number[] = []
+  return [...items]
+    .sort((a, b) => a.start - b.start)
+    .map((it) => {
+      let lane = ends.findIndex((e) => e <= it.start + 0.001)
+      if (lane < 0) lane = ends.length < max ? ends.length : ends.indexOf(Math.min(...ends))
+      ends[lane] = Math.max(ends[lane] ?? 0, it.end)
+      return [it, lane] as [Dict, number]
+    })
 }
 
 function Timeline({
@@ -1710,6 +1801,14 @@ function Timeline({
   range,
   setRange,
   marks,
+  focus,
+  reel,
+  tools,
+  undo,
+  redo,
+  highlights,
+  reels,
+  openReel,
 }: {
   range: Range
   setRange: (r: Range) => void
@@ -1727,6 +1826,14 @@ function Timeline({
   add: () => void
   remove: () => void
   playing: boolean
+  focus?: { start: number; end: number; key: string }
+  reel?: ReelTrack
+  tools?: React.ReactNode
+  undo: () => void
+  redo: () => void
+  highlights?: { items: Dict[]; hover: string | null; setHover: (id: string | null) => void; pick: (id: string) => void }
+  reels?: Dict[]
+  openReel: (id: string) => void
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const [viewW, setViewW] = useState(800)
@@ -1750,13 +1857,20 @@ function Timeline({
   const fit = Math.max(1, (viewW - 24) / duration)
   const pps = fit * Math.pow(1.6, zoom)
   const width = Math.max(viewW - 24, duration * pps)
+  // Opening a reel zooms so the reel fills a little over half of the timeline.
+  useEffect(() => {
+    if (!focus || viewW < 100) return
+    const span = Math.max(1, focus.end - focus.start)
+    const z = Math.log((viewW * 0.55) / span / fit) / Math.log(1.6)
+    setZoom(Math.max(0, Math.min(14, Math.round(z))))
+  }, [focus?.key])
 
   // The playhead stays fixed in the centre; the content scrolls under it.
   const pad = Math.round(viewW / 2)
   const [scrollX, setScrollX] = useState(0)
   useEffect(() => {
     const el = scroller.current
-    if (!el || scrub.current || drag.current || rdrag.current) return
+    if (!el || scrub.current || drag.current || rdrag.current || ldrag.current || cdrag.current) return
     el.scrollLeft = time * pps
   }, [time, pps, pad])
 
@@ -1863,28 +1977,105 @@ function Timeline({
     setRange({ start: round3(start), end: round3(end) })
   }
 
+  /* Reel: trim/slide the reel range and move/trim its layers. */
+  const rc = reel?.clip
+  const rlen = rc ? rc.end - rc.start : 0
+  const cdrag = useRef<{ kind: 'l' | 'r' | 'm'; x0: number; s0: number; e0: number; before: Dict; moved: boolean } | null>(null)
+  function clipDown(e: React.PointerEvent, kind: 'l' | 'r' | 'm') {
+    if (!rc) return
+    e.stopPropagation()
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    cdrag.current = { kind, x0: e.clientX, s0: rc.start, e0: rc.end, before: rc, moved: false }
+  }
+  function clipMove(e: React.PointerEvent) {
+    const d = cdrag.current
+    if (!d || !reel) return
+    if (Math.abs(e.clientX - d.x0) > 2) d.moved = true
+    if (!d.moved) return
+    const dt = (e.clientX - d.x0) / pps
+    let start = d.s0,
+      end = d.e0
+    if (d.kind === 'l') start = Math.max(0, Math.min(d.e0 - 0.5, d.s0 + dt))
+    else if (d.kind === 'r') end = Math.min(duration, Math.max(d.s0 + 0.5, d.e0 + dt))
+    else {
+      const len = d.e0 - d.s0
+      start = Math.max(0, Math.min(duration - len, d.s0 + dt))
+      end = start + len
+    }
+    reel.state.live((c) => ({ ...c, start: round3(start), end: round3(end) }))
+    seek(d.kind === 'r' ? end - 0.04 : start)
+  }
+  function clipUp() {
+    const d = cdrag.current
+    cdrag.current = null
+    if (!d || !reel) return
+    if (d.moved) reel.state.commit((c) => c, d.before)
+    else seek(d.s0)
+  }
+  const ldrag = useRef<{ id: string; kind: 'move' | 'l' | 'r'; x0: number; l: Dict; before: Dict; moved: boolean } | null>(null)
+  function layerDown(e: React.PointerEvent, l: Dict, kind: 'move' | 'l' | 'r') {
+    if (!rc || !reel) return
+    e.stopPropagation()
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    ldrag.current = { id: l.id, kind, x0: e.clientX, l, before: rc, moved: false }
+    reel.choose(l.id)
+  }
+  function layerMove(e: React.PointerEvent) {
+    const d = ldrag.current
+    if (!d || !reel) return
+    if (Math.abs(e.clientX - d.x0) > 2) d.moved = true
+    if (!d.moved) return
+    const dt = (e.clientX - d.x0) / pps
+    const l = d.l,
+      end0 = l.end ?? rlen
+    let start = l.start,
+      end = end0
+    if (d.kind === 'move') {
+      start = Math.max(0, Math.min(rlen - (end0 - l.start), l.start + dt))
+      end = start + (end0 - l.start)
+    } else if (d.kind === 'l') start = Math.max(0, Math.min(end0 - 0.1, l.start + dt))
+    else end = Math.min(rlen, Math.max(l.start + 0.1, end0 + dt))
+    const patch = { start: round3(start), end: end >= rlen - 0.001 ? null : round3(end) }
+    reel.state.live((c) => ({ ...c, layers: c.layers.map((x: Dict) => (x.id === d.id ? { ...x, ...patch } : x)) }))
+  }
+  function layerUp() {
+    const d = ldrag.current
+    ldrag.current = null
+    if (!d || !reel || !rc) return
+    if (d.moved) reel.state.commit((c) => c, d.before)
+    else seek(rc.start + d.l.start)
+  }
+  const hl = highlights ? lanes(highlights.items) : []
+  const hlLanes = Math.max(1, ...hl.map(([, n]) => n + 1))
+  const rl = reels ? lanes(reels) : []
+  const rlLanes = Math.max(1, ...rl.map(([, n]) => n + 1))
+
   return (
-    <section className="cs-timeline">
+    <section className={'cs-timeline' + (rc ? ' pe-tl-reel' : '')}>
       <div className="cs-toolbar">
         <div className="cs-tools">
-          <button onClick={add} title="Dodaj titl na poziciji playheada">
-            <Plus size={16} /> Dodaj titl
-          </button>
-          <button onClick={split} title="Podijeli titl na playheadu (S)">
-            <Scissors size={16} /> Split
-          </button>
-          <button onClick={merge} title="Spoji sa sljedećim titlom">
-            <Merge size={16} /> Spoji
-          </button>
-          <button onClick={remove} disabled={selected == null} title="Obriši odabrani titl (Delete)">
-            <Trash2 size={16} /> Obriši
-          </button>
+          {tools ?? (
+            <>
+              <button onClick={add} title="Dodaj titl na poziciji playheada">
+                <Plus size={16} /> Dodaj titl
+              </button>
+              <button onClick={split} title="Podijeli titl na playheadu (S)">
+                <Scissors size={16} /> Split
+              </button>
+              <button onClick={merge} title="Spoji sa sljedećim titlom">
+                <Merge size={16} /> Spoji
+              </button>
+              <button onClick={remove} disabled={selected == null} title="Obriši odabrani titl (Delete)">
+                <Trash2 size={16} /> Obriši
+              </button>
+            </>
+          )}
         </div>
         <div className="cs-tools">
-          <button aria-label="Poništi" title="Poništi (Ctrl+Z)" onClick={hist.undo}>
+          <button aria-label="Poništi" title="Poništi (Ctrl+Z)" onClick={undo}>
             <Undo2 size={16} />
           </button>
-          <button aria-label="Ponovi" title="Ponovi (Ctrl+Shift+Z)" onClick={hist.redo}>
+          <button aria-label="Ponovi" title="Ponovi (Ctrl+Shift+Z)" onClick={redo}>
             <Redo2 size={16} />
           </button>
           <span className="cs-sep" />
@@ -1948,6 +2139,61 @@ function Timeline({
               ))}
               <i className="cs-progressbar" style={{ width: time * pps }} />
             </div>
+            {rc && reel && (
+              <div className="cs-track pe-rtrack" aria-label="Reels traka" onPointerMove={clipMove} onPointerUp={clipUp}>
+                {reel.intro > 0 && (
+                  <div
+                    className="pe-bumper"
+                    style={{ left: pad + rc.start * pps - reel.intro * pps, width: reel.intro * pps }}
+                    title={'Intro · ' + stamp(reel.intro, false)}
+                  >
+                    <span>Intro</span>
+                  </div>
+                )}
+                <div
+                  className="pe-reel-block"
+                  style={{ left: pad + rc.start * pps, width: Math.max(6, rlen * pps) }}
+                  onPointerDown={(e) => clipDown(e, 'm')}
+                  title="Povucite da pomjerite reels · rubovi mijenjaju trajanje"
+                >
+                  <i className="h l" aria-label="Početak reelsa" onPointerDown={(e) => clipDown(e, 'l')} />
+                  <span>
+                    <Clapperboard size={12} /> {rc.title} · {stamp(rlen, false)}
+                  </span>
+                  <i className="h r" aria-label="Kraj reelsa" onPointerDown={(e) => clipDown(e, 'r')} />
+                </div>
+                {reel.outro > 0 && (
+                  <div
+                    className="pe-bumper"
+                    style={{ left: pad + rc.end * pps, width: reel.outro * pps }}
+                    title={'Outro · ' + stamp(reel.outro, false)}
+                  >
+                    <span>Outro</span>
+                  </div>
+                )}
+              </div>
+            )}
+            {rc &&
+              reel &&
+              [...rc.layers].reverse().map((l: Dict) => {
+                const end = l.end ?? rlen
+                return (
+                  <div className="cs-track pe-ltrack" key={l.id} onPointerMove={layerMove} onPointerUp={layerUp}>
+                    <div
+                      className={
+                        'cs-block pe-lblock t-' + l.type + (reel.target === l.id ? ' selected' : '') + (l.visible ? '' : ' off')
+                      }
+                      style={{ left: pad + (rc.start + l.start) * pps, width: Math.max(4, (end - l.start) * pps) }}
+                      title={reel.name(l)}
+                      onPointerDown={(e) => layerDown(e, l, 'move')}
+                    >
+                      <span>{reel.name(l)}</span>
+                      <i className="h l" onPointerDown={(e) => layerDown(e, l, 'l')} />
+                      <i className="h r" onPointerDown={(e) => layerDown(e, l, 'r')} />
+                    </div>
+                  </div>
+                )
+              })}
             <div className="cs-track captions" onPointerMove={onMove} onPointerUp={onUp}>
               {rows.map((s) => {
                 const w = (s.end - s.start) * pps
@@ -1972,6 +2218,39 @@ function Timeline({
                 )
               })}
             </div>
+            {highlights && (
+              <div className="cs-track pe-htrack" aria-label="Prijedlozi" style={{ height: 8 + hlLanes * 15 }}>
+                {hl.map(([s, lane]) => (
+                  <div
+                    key={s.id}
+                    className={'pe-hblock' + (highlights.hover === s.id ? ' hot' : '')}
+                    style={{ left: pad + s.start * pps, width: Math.max(4, (s.end - s.start) * pps), top: 4 + lane * 15 }}
+                    title={s.title + ' · ' + stamp(s.start, false) + '–' + stamp(s.end, false)}
+                    onMouseEnter={() => highlights.setHover(s.id)}
+                    onMouseLeave={() => highlights.setHover(null)}
+                    onClick={() => highlights.pick(s.id)}
+                  >
+                    <span>{s.title}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {reels && reels.length > 0 && (
+              <div className="cs-track pe-ctrack" aria-label="Reelsi" style={{ height: 8 + rlLanes * 15 }}>
+                {rl.map(([c, lane]) => (
+                  <div
+                    key={c.id}
+                    className="pe-cblock"
+                    style={{ left: pad + c.start * pps, width: Math.max(4, (c.end - c.start) * pps), top: 4 + lane * 15 }}
+                    title={c.title + ' · dvoklik otvara reels editor'}
+                    onClick={() => seek(c.start)}
+                    onDoubleClick={() => openReel(c.id)}
+                  >
+                    <span>{c.title}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             {p.media.video && (
               <div
                 className="cs-track film"
@@ -2003,20 +2282,31 @@ function Timeline({
                   }
                   return tiles
                 })()}
-                {rows
-                  .filter((s) => s.id === selected)
-                  .map((s) => (
-                    <div
-                      key={s.id}
-                      className="cs-film-sel"
-                      style={{ left: pad + s.start * pps, width: (s.end - s.start) * pps }}
-                    />
-                  ))}
+                {!rc &&
+                  rows
+                    .filter((s) => s.id === selected)
+                    .map((s) => (
+                      <div
+                        key={s.id}
+                        className="cs-film-sel"
+                        style={{ left: pad + s.start * pps, width: (s.end - s.start) * pps }}
+                      />
+                    ))}
               </div>
             )}
             <div className="cs-track audio" onClick={(e) => seek(fromEvent(e))}>
               <canvas ref={canvas} style={{ left: pad, width }} />
             </div>
+            {rc && (
+              <>
+                <div className="pe-reel-shade" style={{ left: pad, width: Math.max(0, rc.start * pps) }} />
+                <div
+                  className="pe-reel-shade"
+                  style={{ left: pad + rc.end * pps, width: Math.max(0, (duration - rc.end) * pps) }}
+                />
+                <div className="pe-reel-box" style={{ left: pad + rc.start * pps, width: rlen * pps }} />
+              </>
+            )}
             {range && (
               <div
                 className="pe-range-box"

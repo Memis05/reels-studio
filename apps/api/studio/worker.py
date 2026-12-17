@@ -46,9 +46,7 @@ def execute(jid):
                     raise ValueError(
                         "Titlovi su promijenjeni tokom analize. Pokrenite novu analizu."
                     )
-                conn.execute(
-                    "DELETE FROM entries WHERE project=? AND kind='suggestion'", (pid,)
-                )
+                # New suggestions are added to the existing list (same range = same id).
             if kind == "review":
                 # The improved version is always kept; proposals only make sense
                 # against the exact text they were computed from.
@@ -68,11 +66,6 @@ def execute(jid):
                             "\nUređeni titlovi su promijenjeni tokom rada. Novi AI rezultat sačuvan je zasebno.",
                             jid,
                         ),
-                    )
-                else:
-                    conn.execute(
-                        "DELETE FROM entries WHERE project=? AND kind='suggestion'",
-                        (pid,),
                     )
             for category, item in records:
                 db.put(conn, pid, category, item)

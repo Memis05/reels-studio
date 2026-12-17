@@ -62,8 +62,13 @@ def caption_at(rows, t, style):
     return (s["text"], None)
 
 
+SCALE = 1.18  # size of the active word with the "scale" caption effect
+
+
 def text_tile(size, style, text, fontpath, highlight=None, limit=None):
     width, height = size
+    if style.get("uppercase"):
+        text = text.upper()
     tile = Image.new("RGBA", size)
     draw = ImageDraw.Draw(tile)
     pad = max(2, round(width * 0.018))
@@ -114,37 +119,65 @@ def text_tile(size, style, text, fontpath, highlight=None, limit=None):
             radius=pad,
             fill=style["background"] + f"{round(background * 255):02x}",
         )
+    effect = style.get("effect", "color")
+    accent = style.get("highlight", "#ffda6b")
+    big = (
+        ImageFont.truetype(str(fontpath), max(8, round(fontsize * SCALE)))
+        if effect == "scale" and highlight is not None
+        else font
+    )
+    ascent = font.getmetrics()[0]
+    space = draw.textlength(" ", font=font)
     index = 0
     for i, line in enumerate(lines):
-        line_width = draw.textlength(" ".join(line), font=font)
+        fonts = [big if index + j == highlight else font for j in range(len(line))]
+        widths = [draw.textlength(t, font=f) for t, f in zip(line, fonts)]
+        line_width = sum(widths) + space * (len(line) - 1)
         x = {
             "left": pad,
             "center": (width - line_width) / 2,
             "right": width - line_width - pad,
         }[style["align"]]
-        y = pad + i * lh
-        for token in line:
+        base = pad + i * lh + ascent
+        for token, f, w in zip(line, fonts, widths):
+            active = index == highlight
+            fill = style["color"]
+            if active and effect in ("color", "scale"):
+                fill = accent
+            if active and effect == "box":
+                # Rounded pill behind the active word, like modern short-form captions.
+                bx, by = fontsize * 0.14, fontsize * 0.06
+                draw.rounded_rectangle(
+                    (x - bx, base - ascent - by, x + w + bx, base + fontsize * 0.22 + by),
+                    radius=round(fontsize * 0.18),
+                    fill=accent,
+                )
+                fill = style.get("activeText", "#111111")
             shadow = style["shadow"]
-            if shadow:
+            if shadow and not (active and effect == "box"):
                 draw.text(
-                    (x + shadow, y + shadow),
+                    (x + shadow, base + shadow),
                     token,
-                    font=font,
-                    fill="#000000",
-                    anchor="lt",
+                    font=f,
+                    fill=style.get("shadowColor", "#000000"),
+                    anchor="ls",
                 )
             draw.text(
-                (x, y),
+                (x, base),
                 token,
-                font=font,
-                anchor="lt",
-                fill=style.get("highlight", "#ffda6b")
-                if index == highlight
-                else style["color"],
-                stroke_width=style["outline"],
-                stroke_fill="#111111",
+                font=f,
+                anchor="ls",
+                fill=fill,
+                stroke_width=0 if active and effect == "box" else style["outline"],
+                stroke_fill=style.get("outlineColor", "#111111"),
             )
-            x += draw.textlength(token + " ", font=font)
+            if active and effect == "underline":
+                thick = max(2, round(fontsize * 0.09))
+                top = base + max(2, round(fontsize * 0.1))
+                draw.rounded_rectangle(
+                    (x, top, x + w, top + thick), radius=thick // 2, fill=accent
+                )
+            x += w + space
             index += 1
     return tile
 

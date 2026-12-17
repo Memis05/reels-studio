@@ -195,49 +195,61 @@ with db.tx(True) as c:
   await page.reload()
   await step('4 · Highlights i reels')
   await expect(btn('Predloži highlights')).toBeDisabled()
-  await expect(page.locator('.pe-highlights li')).toHaveCount(2)
-  await page.locator('.pe-highlights li').first().getByRole('button', { name: 'Pogledaj' }).click()
-  await expect(page.locator('.pe-range-box')).toBeVisible()
-  await page.locator('.pe-highlights li').first().getByRole('button', { name: 'Napravi reel' }).click()
-  await expect(page.getByRole('dialog', { name: 'Reels editor' })).toBeVisible()
-  await expect(label('Odabrani isječak').locator('option')).toHaveCount(1)
-  console.log('PASS highlight suggestions: preview on timeline, create reel, open reels editor (fixture)')
-  await label('Horizontalni kadar').fill('1')
-  await label('Početak isječka (s)').fill('0.5')
-  await label('Kraj isječka (s)').fill('3.5')
+  // Step 4 shows every suggestion as a card instead of the video stage; the panel only generates.
+  await expect(page.locator('.pe-stage')).toBeHidden()
+  await expect(page.locator('.pe-hcard')).toHaveCount(2)
+  await expect(page.locator('.pe-panel .pe-hcard, .pe-panel .pe-highlights')).toHaveCount(0)
+  await expect(page.locator('.pe-hblock')).toHaveCount(2)
+  await expect(page.getByRole('radio', { name: /^30–60 s/ })).toBeDisabled()
+  await page.getByRole('radio', { name: /^do 30 s/ }).click()
+  await expect(page.locator('.pe-hcard')).toHaveCount(2)
+  page.once('dialog', (d) => d.accept())
+  await btn('Ukloni prijedlog Testni prijedlog 1').click()
+  await expect(page.locator('.pe-hcard')).toHaveCount(1)
+  await btn('Pogledaj Testni prijedlog 2').click()
+  const preview = page.getByRole('dialog', { name: /Pregled reelsa/ })
+  await expect(preview).toBeVisible()
   await expect
-    .poll(() =>
-      page.getByLabel('Interaktivni video preview').evaluate((c) => {
-        const a = c
-          .getContext('2d')
-          .getImageData(c.width / 2, c.height / 2, 1, 1).data
-        return a[2] > 190 && a[0] < 70
-      }),
-    )
-    .toBe(true)
-  await label('Horizontalni kadar').fill('0')
-  await expect
-    .poll(() =>
-      page.getByLabel('Interaktivni video preview').evaluate((c) => {
-        const a = c
-          .getContext('2d')
-          .getImageData(c.width / 2, c.height / 2, 1, 1).data
-        return a[0] > 190 && a[2] < 70
-      }),
-    )
-    .toBe(true)
-  await btn('Dodaj layer').click()
-  await page
-    .getByRole('textbox', { name: 'Sadržaj layera', exact: true })
-    .fill('Montaža uživo')
-  await btn('Sačuvaj montažu').click()
+    .poll(() => preview.locator('video').evaluate((v) => v.currentTime))
+    .toBeGreaterThanOrEqual(1)
+  await preview.getByRole('button', { name: 'Napravi reels' }).click()
+  // The reels editor opens inside the same editor shell: step rail, reel tools and the shared timeline.
+  await expect(page.getByRole('region', { name: 'Reels editor' })).toBeVisible()
+  await expect(btn('1 · Generiši titlove')).toBeVisible()
+  await expect(page.locator('.pe-rtrack .pe-reel-block')).toBeVisible()
+  await expect(label('Početak reelsa (s)')).toHaveValue('1')
+  console.log('PASS step 4 gallery: length filters, remove suggestion, range preview modal, reel editor in the same shell')
+  // Extend the reel before the suggestion and shorten its end.
+  await label('Početak reelsa (s)').fill('0.5')
+  await label('Kraj reelsa (s)').fill('3.5')
+  await expect(page.locator('.pe-reel-block')).toContainText('00:03')
+  const canvasRGB = () =>
+    page.getByLabel('Interaktivni video preview').evaluate((c) => {
+      const a = c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data
+      return [a[0], a[2]]
+    })
+  // Drag the picture to pan the crop: right half (blue), then left half (red).
+  const stage = await page.locator('.pe-reel-stage').boundingBox()
+  const pan = async (dx) => {
+    await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height * 0.3)
+    await page.mouse.down()
+    await page.mouse.move(stage.x + stage.width / 2 + dx, stage.y + stage.height * 0.3, { steps: 6 })
+    await page.mouse.up()
+  }
+  await pan(-stage.width * 1.3)
+  await pan(-stage.width * 1.3)
+  await expect(label('Horizontalni kadar')).toHaveValue('100')
+  await expect.poll(async () => { const [r, b] = await canvasRGB(); return b > 190 && r < 70 }).toBe(true)
+  await pan(stage.width * 1.3)
+  await pan(stage.width * 1.3)
+  await expect(label('Horizontalni kadar')).toHaveValue('0')
+  await expect.poll(async () => { const [r, b] = await canvasRGB(); return r > 190 && b < 70 }).toBe(true)
+  await page.locator('.cs-tools').getByRole('button', { name: 'Tekst' }).click()
+  await label('Sadržaj layera').fill('Montaža uživo')
+  await expect(page.locator('.pe-lblock')).toHaveCount(1)
   await page.locator('img.overlay').waitFor()
   await expect
-    .poll(() =>
-      page
-        .locator('.overlay')
-        .evaluate((img) => img.complete && img.naturalWidth > 0),
-    )
+    .poll(() => page.locator('img.overlay').evaluate((img) => img.complete && img.naturalWidth > 0))
     .toBe(true)
   const entry = page.locator('.handle.selected')
   const box = await entry.boundingBox()
@@ -245,22 +257,18 @@ with db.tx(True) as c:
   await page.mouse.down()
   await page.mouse.move(box.x + 24, box.y + 20, { steps: 4 })
   await page.mouse.up()
+  await expect.poll(async () => Number(await label('X').inputValue())).toBeGreaterThan(8)
+  await expect(page.locator('.pe-save.saved')).toBeVisible({ timeout: 10000 })
+  await btn('Reprodukuj reels').click()
   await expect
-    .poll(async () => Number(await label('X').inputValue()))
-    .toBeGreaterThan(0.08)
-  await btn('Sačuvaj montažu').click()
-  await btn('Reprodukuj isječak').click()
-  await expect
-    .poll(() =>
-      page.locator('video.engineVideo').evaluate((v) => v.currentTime),
-    )
+    .poll(() => page.locator('video.engineVideo').evaluate((v) => v.currentTime))
     .toBeGreaterThan(0.65)
   await btn('Pauza').click()
   mkdirSync(join(repo, 'output', 'playwright'), { recursive: true })
   await page.screenshot({
     path: join(repo, 'output', 'playwright', 'editor-windows.png'),
   })
-  await btn('Renderuj testni preview').click()
+  await btn('Testni preview').click()
   // Rendering from the reels editor closes it and opens step 5 (publish).
   await expect(page.locator('.pe-render video')).toHaveCount(1, { timeout: 90000 })
   await expect
@@ -321,14 +329,23 @@ with db.tx(True) as c:
     throw Error('Pogrešan format')
   await page.reload()
   await step('4 · Highlights i reels')
-  await page.locator('.pe-reels').getByRole('button', { name: 'Uredi' }).click()
+  await expect(page.locator('.pe-made')).toHaveCount(1)
+  await btn('Uredi reels').click()
   await expect(label('Horizontalni kadar')).toHaveValue('0')
-  await expect(label('Početak isječka (s)')).toHaveValue('0.5')
-  await expect(
-    page.getByRole('button', { name: /Montaža uživo/ }),
-  ).toBeVisible()
+  await expect(label('Početak reelsa (s)')).toHaveValue('0.5')
+  await btn('Reels: Layeri').click()
+  await expect(page.locator('.pe-layer-name', { hasText: 'Montaža uživo' })).toBeVisible()
+  // Shared library: the bundled outro is added after the reel and shown on the timeline.
+  await btn('Reels: Biblioteka').click()
+  await page.getByRole('tab', { name: 'Outro' }).click()
+  await btn('Dodaj ReelsPipeline outro').click()
+  await expect(page.locator('.pe-bumper')).toHaveText('Outro')
+  await expect(page.locator('.pe-save.saved')).toBeVisible({ timeout: 10000 })
+  // The step rail leaves the reel editor and returns to the project steps.
+  await btn('5 · Objava').click()
+  await expect(page.getByRole('region', { name: 'Reels editor' })).toHaveCount(0)
+  await expect(page.locator('.pe-reels')).toBeVisible()
   await page.setViewportSize({ width: 1920, height: 1080 })
-  await expect(page.locator('.stage')).toBeVisible()
   if (errors.length) throw Error(errors.join('\n'))
   console.log(
     'PASS interactive crop pixels, overlay drag, timed playback, persistence, 1080×1920 preview & final MP4, decoded frame matches preview',
@@ -347,7 +364,15 @@ with db.tx(True) as c:
   await browser?.close()
   if (server.exitCode === null) {
     const exited = once(server, 'exit')
-    server.kill()
+    // The venv python.exe is a launcher: end the whole tree (real interpreter, ffmpeg) so
+    // no child keeps a handle on the test storage.
+    if (process.platform === 'win32')
+      try {
+        execFileSync('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' })
+      } catch {
+        server.kill()
+      }
+    else server.kill()
     await exited
   }
   if (
@@ -355,10 +380,14 @@ with db.tx(True) as c:
     !basename(scratch).startsWith('reels-browser-')
   )
     throw Error('Neispravan testni direktorij')
-  rmSync(scratch, {
-    recursive: true,
-    force: true,
-    maxRetries: 4,
-    retryDelay: 200,
-  })
+  // Windows releases the stopped server's file handles a moment later, and Node's own
+  // rmSync retries do not cover that, so retry explicitly.
+  for (let attempt = 1; ; attempt++)
+    try {
+      rmSync(scratch, { recursive: true, force: true })
+      break
+    } catch (error) {
+      if (attempt >= 40 || !['EPERM', 'EBUSY', 'ENOTEMPTY'].includes(error.code)) throw error
+      await new Promise((r) => setTimeout(r, 500))
+    }
 }

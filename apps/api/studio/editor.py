@@ -30,6 +30,9 @@ class Style(BaseModel):
     align: Literal["left", "center", "right"] = "center"
     bold: bool = True
     visible: bool = True
+    uppercase: bool = False
+    outlineColor: Color = "#111111"
+    shadowColor: Color = "#000000"
 
 
 class Captions(Style):
@@ -39,6 +42,9 @@ class Captions(Style):
     group: int = Field(default=4, ge=1, le=16)
     lines: int = Field(default=2, ge=1, le=5)
     highlight: Color = "#ffda6b"
+    # How the active word of a karaoke group stands out.
+    effect: Literal["color", "box", "underline", "scale"] = "color"
+    activeText: Color = "#111111"
 
 
 class Layer(Style):
@@ -138,16 +144,23 @@ def save(pid: str, cid: str, clip: Clip):
 async def upload_asset(pid: str, name: str, request: Request):
     with db.tx() as conn:
         db.project(pid, conn)
+    item = await receive(db.folder(pid), name, request)
+    with db.tx(True) as conn:
+        db.put(conn, pid, "asset", item)
+    return item
+
+
+async def receive(base, name, request):
+    """Validate and store an uploaded image, font or video; returns the asset record."""
     ext = Path(name).suffix.lower()
     if ext in VIDEO:
-        return await upload_video(pid, name, ext, request)
+        return await upload_video(base, name, ext, request)
     data = bytearray()
     async for chunk in request.stream():
         if len(data) + len(chunk) > 24 * 1024 * 1024:
             raise ValueError("Najveća veličina resursa je 24 MB.")
         data.extend(chunk)
     aid = db.uid()
-    base = db.folder(pid)
     base.mkdir(parents=True, exist_ok=True)
     if ext in {".ttf", ".otf"}:
         try:
@@ -167,22 +180,18 @@ async def upload_asset(pid: str, name: str, request: Request):
         except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
             raise ValueError("Odaberite valjanu PNG ili JPG sliku.")
         kind = "image"
-    item = dict(id=aid, file=file, type=kind, name=Path(name).name)
-    with db.tx(True) as conn:
-        db.put(conn, pid, "asset", item)
-    return item
+    return dict(id=aid, file=file, type=kind, name=Path(name).name)
 
 
 VIDEO = {".mp4", ".mov", ".webm", ".mkv"}
 
 
-async def upload_video(pid, name, ext, request):
+async def upload_video(base, name, ext, request):
     """Intro/outro clips stream to disk (up to 400 MB) and must contain a video stream."""
     import asyncio
     from . import media
 
     aid = db.uid()
-    base = db.folder(pid)
     base.mkdir(parents=True, exist_ok=True)
     path = base / (aid + ext)
     size = 0
@@ -199,13 +208,10 @@ async def upload_video(pid, name, ext, request):
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    item = dict(
+    return dict(
         id=aid, file=path.name, type="video", name=Path(name).name,
         duration=meta["duration"],
     )
-    with db.tx(True) as conn:
-        db.put(conn, pid, "asset", item)
-    return item
 
 
 @router.get("/api/projects/{pid}/assets/{aid}")

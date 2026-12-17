@@ -669,44 +669,40 @@ export function HighlightsPanel({
   p,
   jobs,
   report,
-  preview,
-  openEditor,
   flush,
+  range,
+  setRange,
+  makeFromRange,
 }: {
   p: any
   jobs: Dict[]
   report: Report
-  preview: (r: Range) => void
-  openEditor: (clipId?: string) => void
   flush: () => Promise<boolean>
+  range: Range
+  setRange: (r: Range) => void
+  makeFromRange: (r: { start: number; end: number }) => void
 }) {
   const act = useAction(report)
   const codex = useCodex()
   const { picker } = useAiModel(p, report)
-  const client = useQueryClient()
   const [len, setLen] = useState(1)
   const [consent, setConsent] = useState(false)
   const job = useLatest(jobs, ['analysis'])
-  const list: Dict[] = [...p.suggestion].sort((a, b) => b.relevance_score - a.relevance_score)
-  const reels: Dict[] = p.clip.filter((c: Dict) => !c.social?.studio)
   const [minimum, maximum] = LENGTHS[len]
-  async function make(ids: string[]) {
-    try {
-      const clips = await api(root(p) + '/clips/select', 'POST', { ids })
-      sessionStorage.setItem('reels.clip.' + p.id, clips[0].id)
-      await client.invalidateQueries({ queryKey: ['project', p.id] })
-      openEditor(clips[0].id)
-    } catch (e) {
-      report(String(e))
-    }
-  }
+  const duration = p.media.duration as number
   return (
     <div className="pe-body">
-      <Section title="Model" hint="AI čita titlove i predlaže najjače dijelove za reels ili kraće videe.">
+      <Section
+        title="Novi prijedlozi"
+        hint={
+          'AI čita titlove i predlaže najjače dijelove. Novi prijedlozi se dodaju na postojeću listu' +
+          (p.suggestion.length ? ' (' + p.suggestion.length + ').' : '.')
+        }
+      >
         {picker}
       </Section>
       <Section title="Dužina isječka">
-        <div className="pe-chips" role="radiogroup" aria-label="Dužina isječka">
+        <div className="pe-chips" role="radiogroup" aria-label="Dužina novih isječaka">
           {LENGTHS.map(([, , name], i) => (
             <button key={name} role="radio" aria-checked={len === i} onClick={() => setLen(i)}>
               {name}
@@ -732,67 +728,28 @@ export function HighlightsPanel({
         <Sparkles size={16} /> {live(job) ? 'Tražim highlights…' : 'Predloži highlights'}
       </button>
       <ThoughtFeed job={job} title="Tražim najbolje dijelove" />
-      {list.length > 0 && (
-        <Section title={'Prijedlozi · ' + list.length}>
-          <ul className="pe-highlights">
-            {list.map((s) => (
-              <li key={s.id}>
-                <div className="pe-hl-top">
-                  <span className="pe-score">{s.relevance_score}</span>
-                  <b>{s.title}</b>
-                </div>
-                <small className="pe-meta">
-                  {fmt(s.start)} – {fmt(s.end)} · {Math.round(s.duration)} s · {s.category}
-                </small>
-                {s.hook && <p className="pe-hook">„{s.hook}”</p>}
-                <p>{s.description}</p>
-                <div className="pe-row">
-                  <button className="pe-ghost sm" onClick={() => preview({ start: s.start, end: s.end })}>
-                    <Play size={14} /> Pogledaj
-                  </button>
-                  <button className="pe-primary sm" onClick={() => make([s.id])}>
-                    <Clapperboard size={14} /> Napravi reel
-                  </button>
-                  <button
-                    className="pe-icon"
-                    aria-label="Odbaci prijedlog"
-                    onClick={() => act(() => api(root(p) + '/suggestions/' + s.id, 'DELETE'), 'Prijedlog odbačen.')}
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-      {reels.length > 0 && (
-        <Section title={'Reelsi u projektu · ' + reels.length}>
-          <ul className="pe-reels">
-            {reels.map((c) => (
-              <li key={c.id}>
-                <span>
-                  <b>{c.title}</b>
-                  <small>
-                    {fmt(c.start)} – {fmt(c.end)} · {Math.round(c.end - c.start)} s
-                    {c.intro || c.outro ? ' · intro/outro' : ''}
-                    {c.layers?.length ? ' · ' + c.layers.length + ' layera' : ''}
-                  </small>
-                </span>
-                <button
-                  className="pe-ghost sm"
-                  onClick={() => {
-                    sessionStorage.setItem('reels.clip.' + p.id, c.id)
-                    openEditor(c.id)
-                  }}
-                >
-                  <Pencil size={14} /> Uredi
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
+      <Section title="Ručni reels" hint="Označite raspon na timeline-u i napravite reels bez AI prijedloga.">
+        {range ? (
+          <RangeFields range={range} setRange={setRange} duration={duration} />
+        ) : (
+          <button
+            className="pe-ghost"
+            onClick={() => setRange({ start: 0, end: Math.min(duration, 30) })}
+          >
+            Označi raspon
+          </button>
+        )}
+        {range && (
+          <div className="pe-row">
+            <button className="pe-primary sm" onClick={() => makeFromRange(range)}>
+              <Clapperboard size={14} /> Napravi reels od raspona
+            </button>
+            <button className="pe-ghost sm" onClick={() => setRange(null)}>
+              Poništi
+            </button>
+          </div>
+        )}
+      </Section>
     </div>
   )
 }
@@ -837,7 +794,7 @@ export function PublishPanel({
   p: any
   jobs: Dict[]
   report: Report
-  openEditor: (clipId?: string) => void
+  openEditor: (clipId: string) => void
 }) {
   const act = useAction(report)
   const reels: Dict[] = p.clip.filter((c: Dict) => !c.social?.studio)
@@ -872,10 +829,7 @@ export function PublishPanel({
                     {Math.round(c.end - c.start)} s · {done.length ? 'generisano ' + done.length + '×' : 'nije generisano'}
                   </small>
                 </span>
-                <button className="pe-icon" aria-label={'Uredi ' + c.title} onClick={() => {
-                  sessionStorage.setItem('reels.clip.' + p.id, c.id)
-                  openEditor(c.id)
-                }}>
+                <button className="pe-icon" aria-label={'Uredi ' + c.title} onClick={() => openEditor(c.id)}>
                   <Pencil size={14} />
                 </button>
                 <button className="pe-primary sm" onClick={() => render([c.id])}>

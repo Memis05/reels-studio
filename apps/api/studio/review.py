@@ -217,10 +217,6 @@ def apply(pid: str, body: Choice):
             "segments": segments,
             "revision": subtitles.artifacts(pid, segments),
         }
-        if new["revision"] != doc.get("revision"):
-            conn.execute(
-                "DELETE FROM entries WHERE project=? AND kind='suggestion'", (pid,)
-            )
         db.put(conn, pid, "transcript", new)
         return {"applied": applied}
 
@@ -247,7 +243,7 @@ def activate(pid: str, vid: str):
         }
         if subtitles.active(pid, conn).get("revision") != doc["revision"]:
             conn.execute(
-                "DELETE FROM entries WHERE project=? AND kind IN ('suggestion','revision')",
+                "DELETE FROM entries WHERE project=? AND kind='revision'",
                 (pid,),
             )
         db.put(conn, pid, "transcript", doc)

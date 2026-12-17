@@ -74,4 +74,5 @@ def test_word_assets_and_invalidations(client, project):
     segments[0]["text"] = "Izmjena."
     segments[0]["words"] = []
     client.put(project + "/subtitles", json={"segments": segments}).raise_for_status()
-    assert not client.get(project).json()["suggestion"]
+    # Suggestions are time ranges and survive caption edits (the list only grows or is curated).
+    assert client.get(project).json()["suggestion"] == [{"id": "test"}]

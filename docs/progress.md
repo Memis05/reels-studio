@@ -130,3 +130,19 @@ Provjere:
 - **Timeline:** playhead je uvijek u centru, a sadržaj klizi ispod njega. Filmstrip ima 240 malih sličica (`timeline.FRAMES`) koje se slažu jedna do druge. Iscrtavaju se samo vidljive.
 
 Provjere: backend 35 prošlo i 2 preskočena, build, `windows-smoke.mjs` i `studio-smoke.mjs` prolaze.
+
+## Highlights galerija i reels editor (17. 12. 2026)
+
+- **Korak 4:** umjesto stagea prikazuje se galerija svih prijedloga. Svaka kartica ima prvi kadar, vrijeme od–do, naslov, opis i ocjenu. Galerija ima filtere dužine s brojačima, pretragu, status i sortiranje. Karticu možete pregledati („Pogledaj”: modal pušta samo taj isječak), od nje napraviti reels ili je ukloniti. Isto važi za više odabranih kartica. Bočni panel ima samo kontrole za generisanje i ručni raspon.
+- **Prijedlozi se akumuliraju:** nova generacija ih dodaje postojećim. Izmjene titlova, AI dorada i promjena verzije više ih ne brišu.
+- **Reels editor:** koristi isti shell kao ostali koraci. Meni s koracima vodi nazad, a zasebna grupa sadrži Isječak, Titlove, Biblioteku i Layere. Timeline je isti `.cs-timeline`, s trakama za intro, reel, outro, svaki layer, titlove, prijedloge i filmstrip. Blokovi se povlače i trimaju. Reels se produžava (+5 s prije/poslije ili trim), a undo/redo i autosave rade.
+- **Biblioteka** (`catalog.py`, tabela `catalog`): intro, outro, overlay slike i fontovi su zajednički za sve projekte. Ugrađeni su outro iz ReelsPipelinea, logo i gradijent.
+- **Titlovi:** stilovi Žuta i Zelena pilula, Pop riječ, Podvučeno, Neon, Klasični box i drugi. Dostupne su postavke za velika slova te boje obruba i sjene. Preview i FFmpeg koriste isti PIL rasterizer.
+- `editor.tsx` i `editor.css` su uklonjeni. Kod je sada u `reel.tsx`, `gallery.tsx`, `captions.tsx` i `reels.css`.
+- **Video overlay** (pokretni video kao layer) još nije podržan. Layeri su slika, tekst i oblik.
+
+Provjere:
+
+- `scripts/test-windows.ps1`: 38 prošlo, 2 preskočena zbog pristanka. Novi su `test_reels.py` (akumulacija i uklanjanje prijedloga, produženje, biblioteka, obrasci titlova);
+- `npm run build`;
+- `windows-smoke.mjs` i `studio-smoke.mjs` prolaze. Smoke test sada gasi cijelo stablo procesa servera i ponavlja brisanje privremenog direktorija dok ga Windows ne oslobodi.

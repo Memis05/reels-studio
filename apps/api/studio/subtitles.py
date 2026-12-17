@@ -184,10 +184,7 @@ def save(pid: str, payload: SubtitleEdit):
                 modified=previous.get("modified", False)
                 or previous.get("revision") != doc["revision"],
             )
-        if previous.get("revision") != doc["revision"]:
-            conn.execute(
-                "DELETE FROM entries WHERE project=? AND kind='suggestion'", (pid,)
-            )
+        # Highlight suggestions are time ranges; they stay valid across caption edits.
         db.put(conn, pid, "transcript", doc)
         return doc
 
