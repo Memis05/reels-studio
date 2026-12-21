@@ -302,9 +302,11 @@ export function ReelStage({
 
   // Layers come from the server rasterizer (exactly as in the MP4); captions are drawn live in CSS.
   const [img, setImg] = useState('')
+  const [overlayError, setOverlayError] = useState(false)
   const active = clip.layers.map((l: Dict) => layerOn(l, t))
   const key = JSON.stringify([clip.layers, W, H, active])
   useEffect(() => {
+    setOverlayError(false)
     if (!active.some(Boolean)) {
       setImg('')
       return
@@ -323,12 +325,16 @@ export function ReelStage({
           }),
           signal: abort.signal,
         })
-        if (r.ok) {
-          url = URL.createObjectURL(await r.blob())
-          setImg(url)
-        }
+        if (!r.ok) throw Error('overlay')
+        const image = await r.blob()
+        if (abort.signal.aborted) return
+        url = URL.createObjectURL(image)
+        setImg(url)
       } catch {
-        /* best effort */
+        if (!abort.signal.aborted) {
+          setImg('')
+          setOverlayError(true)
+        }
       }
     }, 60)
     return () => {
@@ -401,7 +407,8 @@ export function ReelStage({
         onPointerCancel={up}
       >
         <canvas aria-label="Interaktivni video preview" ref={canvas} width={cw} height={ch} />
-        {img && <img className="overlay" alt="" src={img} />}
+        {overlayError && <p role="alert" className="notice">Pregled layera nije dostupan. Provjerite datoteke projekta i ponovo otvorite reels.</p>}
+        {img && <img className="overlay" alt="" src={img} onError={() => setOverlayError(true)} />}
         {safe && <div className="pe-safe" aria-hidden />}
         {current && (
           <CaptionText

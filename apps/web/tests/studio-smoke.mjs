@@ -87,6 +87,24 @@ try {
   // Seek into word 2 via its chip: karaoke overlay shows the group with the highlighted word.
   await page.getByRole('button', { name: 'došli', exact: true }).click()
   await expect(page.locator('.cs-caption')).toContainText('Dobro došli u')
+  if (process.env.CHECK_OVERLAY) {
+    const toggle = page.getByRole('button', {name:'Tačan render previewa'})
+    const exact = page.locator('img.cs-exact')
+    await page.route('**/overlay', route => route.fulfill({status:200, contentType:'image/png',body:'broken'}),{times:1})
+    await toggle.click()
+    await expect(page.getByRole('alert')).toContainText('Tačan prikaz nije dostupan')
+    await toggle.click()
+    await expect(exact).toHaveCount(0)
+    await toggle.click()
+    await expect.poll(()=>exact.evaluate(img=>img.naturalWidth)).toBeGreaterThan(0)
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    const url=await exact.getAttribute('src')
+    await toggle.click()
+    await expect(exact).toHaveCount(0)
+    await expect(page.locator('.cs-caption')).toContainText('Dobro došli u')
+    expect(url.startsWith('blob:')).toBe(true)
+    console.log('PASS overlay invalid PNG message and successful retry')
+  }
 
   // Edit a word chip; timings are preserved and the text autosaves.
   await page.getByRole('button', { name: 'studio', exact: true }).dblclick()

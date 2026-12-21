@@ -167,3 +167,5 @@ Provjere:
 Evidencija migracije, rezultata i nastavka je u [MIGRATION_PROGRESS.md](../MIGRATION_PROGRESS.md). Web i Electron dev koriste isti Vite build. Nema objave.
 
 Windows 0.1.2 NSIS je lokalno instaliran nakon provjere nadogradnje 0.1.0 → 0.1.1. Izolovani editor, render, oporavak, sistemski dijalozi, biblioteka i CPU ASR imaju ponovljive testove. [Mjerenja](qa/PERFORMANCE.md) i [vizuelne razlike](qa/VISUAL_COMPARISON.md). Nema potvrde svih kontrola ili javne distribucije.
+
+Windows 0.1.4 popravlja preciznost galerije i otkazivanje pregleda. Ponovljeni frontend build, web, Electron dev i instalirani windows-smoke PASS. Nadogradnja zadržava original. Novi pojedinačni testovi i logovi opisani su u MIGRATION_PROGRESS.md.

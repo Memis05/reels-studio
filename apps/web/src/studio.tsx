@@ -1797,9 +1797,13 @@ function Stage({
 
   // Exact server-side overlay (same rasterizer as the MP4 render), debounced.
   const [png, setPng] = useState('')
+  const [previewError, setPreviewError] = useState(false)
   const key = exact ? JSON.stringify([clip.captions, W, H, current?.seg.id, current?.highlight, current?.words.join(' ')]) : ''
   useEffect(() => {
+    setPng('')
+    setPreviewError(false)
     if (!exact) return
+    const controller = new AbortController()
     let url = ''
     const t = setTimeout(async () => {
       try {
@@ -1808,17 +1812,20 @@ function Stage({
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Studio-Token': token },
           body: JSON.stringify({ clip: { ...clip, layers: [] }, time: Math.min(time, clip.end - clip.start) }),
+          signal: controller.signal,
         })
-        if (r.ok) {
-          url = URL.createObjectURL(await r.blob())
-          setPng(url)
-        }
+        if (!r.ok) throw Error('overlay')
+        const image = await r.blob()
+        if (controller.signal.aborted) return
+        url = URL.createObjectURL(image)
+        setPng(url)
       } catch {
-        /* preview is best-effort */
+        if (!controller.signal.aborted) setPreviewError(true)
       }
     }, 120)
     return () => {
       clearTimeout(t)
+      controller.abort()
       if (url) URL.revokeObjectURL(url)
     }
   }, [key])
@@ -1871,8 +1878,9 @@ function Stage({
             </div>
           </>
         )}
+        {exact && previewError && <p role="alert" className="notice">Tačan prikaz nije dostupan. Isključite i ponovo uključite pregled.</p>}
         {exact && png ? (
-          <img className="cs-exact" src={png} alt="" />
+          <img className="cs-exact" src={png} alt="" onError={() => setPreviewError(true)} />
         ) : (
           current && (
             <CaptionText

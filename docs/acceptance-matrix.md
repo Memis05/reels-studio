@@ -59,3 +59,6 @@
 | Windows CPU Medium, puna i ograničena transkripcija | PASS | DESKTOP postavljen na instalirani exe, node apps/web/tests/asr-desktop.mjs |
 | Windows prekid pri unosu i izvozu, vraćanje, odbacivanje i čuvanje kopije | PASS | EXIT_CASES=1, node apps/web/tests/lifecycle.mjs, output/012-exit.log |
 | macOS arm64 i x64 | BLOCKED | Potrebni lokalni Mac računari |
+| Preuzimanje Medium, prekid na početku, ponavljanje, lokalna obrada i uklanjanje u zasebnoj testnoj bazi 0.1.2 | PASS | output/012-model.log, jednokratno odobreni model-download.mjs |
+| Pomjeranje galerije, format, predložak, kopiranje i uređivanje slojeva 0.1.4 | PASS | output/014-windows-smoke.log |
+| Windows otvaranje, spremanje, potvrda zamjene SRT, izbor foldera 0.1.4 | PASS | output/014-native.log |

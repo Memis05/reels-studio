@@ -109,6 +109,25 @@ try {
   // New project editor: no subtitles yet, so step 1 (generate) opens first.
   await expect(page.locator('.sb-modules')).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'Jezik', exact: true })).toHaveValue('bs')
+  if (process.env.GALLERY_CASES) {
+    const language = label('Jezik')
+    for (const value of ['hr','sr','auto','en','bs']) {
+      await language.selectOption(value)
+      await expect(language).toHaveValue(value)
+    }
+    await page.getByText('Napredno', {exact:true}).click()
+    for (const value of ['cuda','cpu','auto']) {
+      await page.getByLabel('Uređaj').selectOption(value)
+      await expect(page.getByLabel('Uređaj')).toHaveValue(value)
+    }
+    for (const value of ['1','20','5']) {
+      await label('Beam size').fill(value)
+      await expect(label('Beam size')).toHaveValue(value)
+    }
+    await label('Imena i stručni termini').fill('Probna riječ')
+    await expect(label('Imena i stručni termini')).toHaveValue('Probna riječ')
+    console.log('PASS language beam device option values')
+  }
   await page.getByRole('radio', { name: /OpenAI Whisper/ }).click()
   await expect(page.getByRole('radio', { name: /OpenAI Whisper/ })).toHaveAttribute('aria-checked', 'true')
   await page.getByRole('radio', { name: 'Odabrani raspon' }).click()
@@ -127,10 +146,10 @@ try {
   await label('Tekst titla 1').fill('Čuvaj izvorni snimak.')
   await label('Tekst titla 1').press('Enter')
   await expect(page.locator('.pe-save.saved')).toBeVisible({ timeout: 10000 })
-  if(desktop)await expect.poll(()=>page.evaluate(async()=>{
+  await expect.poll(()=>page.evaluate(async()=>{
     const id=location.hash.slice(1)
     const p=await(await fetch('/api/projects/'+id)).json()
-    const draft=await window.studioDesktop.recover()
+    const draft=window.studioDesktop?await window.studioDesktop.recover():null
     return [p.transcript.find(t=>t.id==='edited')?.segments[0].text,draft===null]
   }),{timeout:10000}).toEqual(['Čuvaj izvorni snimak.',true])
   await step('Postavke titlova')
@@ -184,6 +203,26 @@ with db.tx(True) as c:
   await page.reload()
   await step('3 · AI dorada')
   await expect(page.getByRole('radio', { name: 'Odabrani titlovi' })).toBeVisible()
+  if (process.env.GALLERY_CASES) {
+    await page.getByRole('radio', {name:'Odabrani titlovi'}).click()
+    const search = label('Pretraži titlove za doradu')
+    const rows = page.locator('.pe-pick li')
+    await search.fill('izvorni')
+    await expect(rows).toHaveCount(1)
+    await btn('Sve').click()
+    await search.clear()
+    await expect(rows).toHaveCount(2)
+    await expect(page.locator('.pe-pick li.on')).toHaveCount(1)
+    await btn('Očisti').click()
+    await expect(page.locator('.pe-pick li.on')).toHaveCount(0)
+    await rows.last().locator('label').click()
+    await expect(rows.last().locator('input')).toBeChecked()
+    await rows.first().locator('label').click({modifiers:['Shift']})
+    await expect(page.locator('.pe-pick li.on')).toHaveCount(2)
+    await page.getByRole('radio',{name:'Sve',exact:true}).click()
+    await expect(rows).toHaveCount(0)
+    console.log('PASS local AI selection without sending')
+  }
   await expect(btn('Pošalji na AI doradu')).toBeDisabled()
   await expect(page.locator('.pe-proposals .d-add')).toHaveText('Čuvajte ')
   await page.locator('.pe-proposals').getByRole('button', { name: 'Odbaci' }).click()
@@ -220,6 +259,61 @@ with db.tx(True) as c:
   await expect(page.getByRole('radio', { name: /^30–60 s/ })).toBeDisabled()
   await page.getByRole('radio', { name: /^do 30 s/ }).click()
   await expect(page.locator('.pe-hcard')).toHaveCount(2)
+  if (process.env.GALLERY_CASES) {
+    const cards = page.locator('.pe-hcard')
+    const find = label('Pretraži prijedloge')
+    for (const [q, count] of [['nema', 0], ['PRIJEDLOG 1', 1], ['', 2]]) {
+      await find.fill(q)
+      await expect(cards).toHaveCount(count)
+    }
+    for (const [value, count] of [['made', 0], ['new', 2], ['all', 2]]) {
+      await label('Status').selectOption(value)
+      await expect(cards).toHaveCount(count)
+    }
+    for (const value of ['time', 'new', 'score']) {
+      await label('Poredaj').selectOption(value)
+      await expect(cards.first().locator('h3')).toHaveText('Testni prijedlog ' + (value === 'time' ? 1 : 2))
+    }
+    await btn('Odaberi').click()
+    await expect(btn('Napravi reelse')).toBeDisabled()
+    await cards.first().locator('h3').click()
+    await expect(page.locator('.pe-hcard.picked')).toHaveCount(1)
+    await label('Odaberi Testni prijedlog 2').uncheck()
+    await expect(page.locator('.pe-hcard.picked')).toHaveCount(0)
+    await btn('Odaberi sve').click()
+    await expect(page.locator('.pe-hcard.picked')).toHaveCount(2)
+    page.once('dialog', d => d.dismiss())
+    await btn('Ukloni odabrane').click()
+    await expect(page.locator('.pe-hcard.picked')).toHaveCount(2)
+    await btn('Gotovo').click()
+    await expect(page.locator('.pe-pickbar')).toHaveCount(0)
+    for (const close of ['Zatvori pregled','Zatvori']) {
+      await btn('Pogledaj').first().click()
+      const modal = page.locator('.pe-modal')
+      await modal.getByRole('button',{name:'Pauza'}).click({timeout:7000})
+      const video = modal.locator('video')
+      await expect.poll(()=>video.evaluate(v=>v.paused)).toBe(true)
+      const seek = label('Pozicija u isječku')
+      await seek.fill('2')
+      await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeCloseTo(3,1)
+      await seek.press('Home')
+      for (let i = 0; i < 4; ++i) await seek.press('ArrowRight')
+      await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeCloseTo(1.2,2)
+      await modal.locator('.pe-modal-video').click()
+      await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(1.3)
+      await modal.getByRole('button',{name:close,exact:true}).click()
+      await expect(modal).toHaveCount(0)
+    }
+    for (const close of ['escape','backdrop']) {
+      await btn('Pogledaj').first().click()
+      const modal = page.locator('.pe-modal')
+      await expect(modal).toBeVisible()
+      if (close === 'escape') await page.keyboard.press('Escape')
+      else await modal.click({position:{x:5,y:5}})
+      await expect(modal).toHaveCount(0)
+    }
+    console.log('PASS gallery search sort select preview controls')
+  }
   page.once('dialog', (d) => d.accept())
   await btn('Ukloni prijedlog Testni prijedlog 1').click()
   await expect(page.locator('.pe-hcard')).toHaveCount(1)
@@ -236,6 +330,55 @@ with db.tx(True) as c:
   await expect(page.locator('.pe-rtrack .pe-reel-block')).toBeVisible()
   await expect(label('Početak reelsa (s)')).toHaveValue('1')
   console.log('PASS step 4 gallery: length filters, remove suggestion, range preview modal, reel editor in the same shell')
+  if (process.env.LAYER_CASES) {
+    const name = label('Naziv reelsa')
+    const title = await name.inputValue()
+    await name.fill('Izmijenjen naziv')
+    await expect(name).toHaveValue('Izmijenjen naziv')
+    await name.fill(title)
+    await btn('Počni 5 s ranije').click()
+    await expect(label('Početak reelsa (s)')).toHaveValue('0')
+    await expect(btn('Počni 5 s ranije')).toBeDisabled()
+    await btn('Završi 5 s kasnije').click()
+    await expect(btn('Završi 5 s kasnije')).toBeDisabled()
+    await page.getByRole('button',{name:/Vrati na prijedlog/}).click()
+    await expect(label('Početak reelsa (s)')).toHaveValue('1')
+    await expect(label('Kraj reelsa (s)')).toHaveValue('6')
+    for(const group of ['Format reelsa','Kadriranje']){
+      const items=page.getByRole('radiogroup',{name:group}).getByRole('radio')
+      const initial=await items.evaluateAll(nodes=>nodes.findIndex(n=>n.ariaChecked==='true'))
+      expect(initial).toBeGreaterThanOrEqual(0)
+      for(const item of await items.all()){
+        await item.click()
+        await expect(item).toHaveAttribute('aria-checked','true')
+      }
+      if(group==='Kadriranje'){
+        await label('Boja pozadine').fill('#1122aa')
+        await expect(page.locator('.st-color code')).toHaveText('#1122aa')
+      }
+      await items.nth(initial).click()
+    }
+    for(const name of ['Horizontalni kadar','Vertikalni kadar','Zoom']){
+      await label(name).press('End')
+      await expect(label(name)).toHaveValue(await label(name).getAttribute('max'))
+    }
+    await btn('Centriraj kadar').click()
+    await expect(label('Horizontalni kadar')).toHaveValue('50')
+    await expect(label('Vertikalni kadar')).toHaveValue('50')
+    await expect(label('Zoom')).toHaveValue('1')
+    const presetName=label('Naziv predloška')
+    const savePreset=btn('Sačuvaj')
+    await expect(savePreset).toBeDisabled()
+    await presetName.fill('Kadar 01')
+    await savePreset.click()
+    await expect(presetName).toHaveValue('')
+    await expect(label('Primijeni predložak')).toBeVisible()
+    await label('Zoom').press('End')
+    await expect(label('Zoom')).toHaveValue('4')
+    await label('Primijeni predložak').selectOption({label:'Kadar 01'})
+    await expect(label('Zoom')).toHaveValue('1')
+    console.log('PASS reel timing limits formats framing and reset')
+  }
   // Extend the reel before the suggestion and shorten its end.
   await label('Početak reelsa (s)').fill('0.5')
   await label('Kraj reelsa (s)').fill('3.5')
@@ -275,6 +418,56 @@ with db.tx(True) as c:
   await page.mouse.move(box.x + 24, box.y + 20, { steps: 4 })
   await page.mouse.up()
   await expect.poll(async () => Number(await label('X').inputValue())).toBeGreaterThan(8)
+  if (process.env.LAYER_CASES) {
+    await btn('Dupliciraj layer').click()
+    await expect(page.locator('.pe-lblock')).toHaveCount(2)
+    await label('Sadržaj layera').fill('Kopija')
+    for (const [name,value] of [['Pojavljivanje (s)','0.4'],['Nestajanje (s)','2.5']]) {
+      await label(name).fill(value)
+      await expect(label(name)).toHaveValue(value)
+    }
+    await btn('Cijeli reels').click()
+    await expect(label('Pojavljivanje (s)')).toHaveValue('0')
+    await expect(label('Nestajanje (s)')).toHaveValue('3')
+    await btn('Cijeli kadar').click()
+    for (const name of ['Širina','Visina']) {
+      await expect(label(name)).toHaveValue('100')
+      await label(name).fill('40')
+      await expect(label(name)).toHaveValue('40')
+    }
+    await btn('Centriraj').click()
+    await expect(label('X')).toHaveValue('30')
+    await expect(label('Y')).toHaveValue('30')
+    await btn('Gore').click()
+    await expect(label('Y')).toHaveValue('4')
+    await btn('Dole').click()
+    await expect(label('Y')).toHaveValue('56')
+    for(const name of ['Rotacija','Prozirnost','Veličina fonta','Prozirnost pozadine','Obrub','Sjena']){
+      const slider=label(name)
+      for(const [key,edge] of [['Home','min'],['End','max']]){
+        await slider.press(key)
+        await expect(slider).toHaveValue(await slider.getAttribute(edge))
+      }
+    }
+    for(const name of ['Lijevo','Centar','Desno']){
+      const option=page.getByRole('radio',{name,exact:true})
+      await option.click()
+      await expect(option).toHaveAttribute('aria-checked','true')
+    }
+    for(const font of ['Georgia','Arial','Blinker']){
+      const fontPicker = page.getByRole('combobox',{name:'Font',exact:true})
+      await fontPicker.selectOption(font)
+      await expect(fontPicker).toHaveValue(font)
+    }
+    for(const name of ['Boja teksta','Pozadina','Boja obruba']){
+      await label(name).fill('#1122aa')
+      await expect(page.locator('.st-color').filter({hasText:name}).locator('code')).toHaveText('#1122aa')
+    }
+    await btn('Obriši layer').click()
+    await expect(page.locator('.pe-lblock')).toHaveCount(1)
+    await expect(page.locator('.pe-stack')).not.toContainText('Kopija')
+    console.log('PASS layer copy timing bounds positions styles delete')
+  }
   // Layer stack (top = front): a new gradient goes on top and covers the whole reel;
   // moving it back puts it under the text, the same order the renderer uses.
   await page.getByRole('button', { name: 'Gradijent', exact: true }).click()

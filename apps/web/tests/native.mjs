@@ -3,7 +3,7 @@ import {launch} from './desktop.mjs'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {tmpdir} from 'node:os'
-import {mkdirSync,mkdtempSync,readFileSync,existsSync} from 'node:fs'
+import {mkdirSync,mkdtempSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
 import {rm} from 'node:fs/promises'
 import {execFileSync,execFile} from 'node:child_process'
 import {promisify} from 'node:util'
@@ -14,8 +14,8 @@ const file=join(scratch,'snimak.mp4'),out=join(scratch,'provjera.srt')
 execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=320x180:r=12','-t','7','-c:v','libx264',file])
 const {app,page,errors}=await launch(repo,scratch,env)
 const pid=await app.evaluate(()=>process.pid)
-async function dialog(action,value){
- const result=promisify(execFile)(join(repo,'.venv/Scripts/python.exe'),[join(repo,'scripts/qa-dialog.py'),String(pid),value],{timeout:18000,windowsHide:true})
+async function dialog(action,value,...args){
+ const result=promisify(execFile)(join(repo,'.venv/Scripts/python.exe'),[join(repo,'scripts/qa-dialog.py'),String(pid),value,...args],{timeout:18000,windowsHide:true})
  const [r]=await Promise.all([result,action()])
  console.log(r.stdout)
 }
@@ -61,6 +61,13 @@ try{
  await expect.poll(()=>existsSync(out)).toBe(true)
  expect(readFileSync(out,'utf8')).toContain('Kako provjeriti')
  console.log('PASS native file cancel, open and SRT save with content')
+ const prior=readFileSync(out,'utf8')
+ const bytes=readFileSync(file)
+ writeFileSync(out,'reels-disposable-test')
+ await dialog(()=>page.getByRole('link',{name:'SRT',exact:true}).click(),out,'overwrite')
+ await expect.poll(()=>existsSync(out)?readFileSync(out,'utf8'):'').toBe(prior)
+ expect(readFileSync(file).equals(bytes)).toBe(true)
+ console.log('PASS overwrite test SRT after confirmation and preserve input')
  await btn('Nazad na projekte').click()
  await page.keyboard.press('Control+,')
  await expect(btn('Sistem')).toBeVisible()

@@ -282,11 +282,11 @@ function PreviewModal({
     const tick = () => {
       const v = video.current
       if (v) {
-        if (v.currentTime >= s.end) {
+        if (v.currentTime >= s.end && !v.seeking) {
           v.pause()
-          v.currentTime = s.end
+          if (v.currentTime > s.end) v.currentTime = s.end
         }
-        setT(v.currentTime)
+        if (!v.seeking) setT(v.currentTime)
       }
       frame = requestAnimationFrame(tick)
     }
@@ -343,7 +343,9 @@ function PreviewModal({
             step={0.05}
             value={Math.max(0, Math.min(len, t - s.start))}
             onChange={(e) => {
-              if (video.current) video.current.currentTime = s.start + +e.target.value
+              const target = s.start + e.currentTarget.valueAsNumber
+              setT(target)
+              if (video.current) video.current.currentTime = target
             }}
           />
           <span className="pe-modal-time">
