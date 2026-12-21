@@ -173,3 +173,5 @@ Windows 0.1.4 popravlja preciznost galerije i otkazivanje pregleda. Ponovljeni f
 Windows x64 0.1.10 je lokalni nepotpisani testni paket. Nadogradnja i deinstalacija sačuvale su probni projekat. [QA izvještaj](qa/QA_REPORT.md) bilježi 443/463 potvrđenih radnji nakon pojedinačnih ponavljanja, 15 blokiranih i pet neizvršenih. Ograničenja za fizičke uređaje, račune, macOS i javnu distribuciju ostaju otvorena. [Nastavak](../MIGRATION_PROGRESS.md).
 
 Dodatni lokalni QA 0.1.10 uključuje deset izvoza, prekid zasebnog radnika i lokalni simulirani izvor modela. Puni lokalni pytest sa tri nova testa završio je sa 46 PASS i 2 SKIP. Detalji i ograničenja su u [QA izvještaju](qa/QA_REPORT.md).
+
+0.1.11 ispravlja zastarjeli status nakon brze prijave i čisti otkazane ili odgođene instalere. Windows 11 x64, 15 grupa u jednom prolazu, 456/463 scenarija uključujući 16 sa simuliranim servisima. Dva blokirana i pet izvan aktivnog interfejsa. Detalji su u [QA izvještaju](qa/QA_REPORT.md). Deinstalacija probne kopije sačuvala je raniji projekat. Nema objave.

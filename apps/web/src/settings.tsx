@@ -155,12 +155,17 @@ function AiAccount({ report }: { report: (s: string) => void }) {
     refetchInterval: (query) => (query.state.data?.pending ? 2000 : false),
   })
   const pending = !!loginState.data?.pending
-  // While the browser sign-in is open, keep re-checking the CLI login status.
+  // The login process can finish between status polls. Always check its final state.
+  const wasPending = React.useRef(false)
+  const refreshAccount = q.refetch
   React.useEffect(() => {
+    const finished = wasPending.current && !pending
+    wasPending.current = pending
+    if (finished) void refreshAccount()
     if (!pending) return
-    const t = setInterval(() => q.refetch(), 2500)
+    const t = setInterval(() => refreshAccount(), 2500)
     return () => clearInterval(t)
-  }, [pending])
+  }, [pending, refreshAccount])
   const current = list.find((m) => m.id === g?.codex_model)
   const efforts = [...(current?.efforts.length ? current.efforts : ['low', 'medium', 'high', 'xhigh'])].sort(byEffort)
   const save = (patch: Record<string, string | null>) =>

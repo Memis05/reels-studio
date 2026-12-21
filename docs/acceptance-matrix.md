@@ -70,3 +70,7 @@
 | Kvar radnika, izvor samo za čitanje, 10 izvoza i A/V oznake | PASS | output/0110-render-recovery.log |
 | Oštećeni model, ponavljanje, offline CPU i uklanjanje | PASS, simuliran izvor | output/0110-model-loopback.log |
 | Nedostajući FFmpeg i simulirani EACCES i ENOSPC pri izvozu | PASS, API | output/0110-fault-full.log |
+| Windows 11 x64 0.1.11 | Djelimično | 456 PASS od 463 uključujući 16 sa simuliranim servisima, 2 BLOCKED, 5 NOT RUN, docs/qa/UI_CONTROLS.csv |
+| 0.1.11 prijava, pristanak i ažuriranja | PASS za simulirane scenarije | output/0111-provider-controls.log i 0111-update-controls.log |
+| 0.1.11 skaliranje i nestanak monitora | Djelimično | Simulacija, output/0111-display-3.log, prethodni GPU zapis opisan u docs/qa/VISUAL_COMPARISON.md |
+| Nedostajući alati pri pokretanju | PASS u nepotpunoj probnoj kopiji | output/0111-missing-2.log |

@@ -2,9 +2,9 @@
 
 Lokalni video studio za Windows 11 sa interfejsom na bosanskom. Učitajte snimak, uredite ili uvezite SRT, napravite vertikalne isječke i izvezite H.264/AAC MP4. Aplikacija čuva projekte na računaru.
 
-## Desktop izdanje 0.1.10 za lokalno testiranje
+## Desktop izdanje 0.1.11 za lokalno testiranje
 
-Na Windowsu x64 pokrenite nepotpisani `output/distribution/Reels-Studio-AI-0.1.10-win-x64.exe` iz provjerenog lokalnog builda. Izaberite folder i otvorite Reels Studio AI iz Start menija. Ne zaobilazite sistemska upozorenja. Za macOS još nema provjerenog instalera.
+Na Windowsu x64 pokrenite nepotpisani `output/distribution/Reels-Studio-AI-0.1.11-win-x64.exe` iz provjerenog lokalnog builda. Izaberite folder i otvorite Reels Studio AI iz Start menija. Ne zaobilazite sistemska upozorenja. Za macOS još nema provjerenog instalera.
 
 Ctrl+O bira snimak. Kreirajte projekat, uvezite SRT ili u postavkama modela odaberite Faster Whisper i pokrenite preuzimanje tek nakon provjere potrebnog prostora i licence. Preuzimanje se povezuje s Hugging Faceom. Težine nisu uključene u instalaciju. Ako ubrzanje nije dostupno, odaberite CPU. Lokalno uređivanje, postojeći modeli i izvoz ne zahtijevaju prijavu. Bez mreže nema novih modela, mrežne analize ni provjere izdanja.
 

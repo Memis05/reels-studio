@@ -15,12 +15,13 @@ export async function saveDownload(app, link, path) {
     timeout: 30000,
   }).toBe('completed')
 }
-export async function launch(repo, scratch, env) {
+export async function launch(repo, scratch, env, scale) {
   const packaged = process.env.DESKTOP !== 'dev'
   const executablePath = packaged ? process.env.DESKTOP : undefined
   const args = [
     ...(packaged ? [] : [join(repo, 'apps/web/desktop')]),
     ...(process.env.QA_SRGB ? ['--force-color-profile=srgb'] : []),
+    ...(scale ? ['--force-device-scale-factor=' + scale] : []),
     '--user-data-dir=' + join(scratch, 'profile'),
   ]
   const clean = { ...env }

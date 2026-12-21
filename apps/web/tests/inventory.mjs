@@ -29,16 +29,41 @@ if (process.argv.includes('--review')) {
         exit: 'lifecycle',
       }[test] || test
     const proof = 'output/' + tag + '-' + suite + '.log'
-    if (['model','model-loopback'].includes(test) && !existsSync('../../' + proof)) continue
+    if (
+      [
+        'model',
+        'model-loopback',
+        'provider-controls',
+        'update-controls',
+      ].includes(test) &&
+      !existsSync('../../' + proof)
+    )
+      continue
     if (!existsSync('../../' + proof)) throw Error('Missing proof ' + proof)
     const log = readFileSync('../../' + proof, 'utf8')
+    let diagnostics = log
+    if (test === 'update-controls') {
+      for (const message of [
+        'QA offline',
+        'Neispravan potpis',
+        'Neispravan sadržaj paketa',
+      ]) {
+        const line =
+          "stderr Error occurred in handler for 'updates': Error: " + message
+        if (diagnostics.split(/\r?\n/).filter((s) => s === line).length !== 1)
+          throw Error('Expected one updater diagnostic for ' + message)
+        diagnostics = diagnostics.replace(line, '')
+      }
+    }
     if (!log.trimEnd().endsWith('QA exit 0 version ' + version))
       throw Error('Incomplete or failed suite ' + proof)
     if (
-      !log.includes(marker) ||
-      /FAIL|Traceback|AssertionError|TimeoutError|Error:/.test(log)
+      /FAIL|Traceback|AssertionError|TimeoutError|Error:|ERROR:/.test(
+        diagnostics,
+      )
     )
-      continue
+      throw Error('Unexpected diagnostic in ' + proof)
+    if (!log.includes(marker)) continue
     for (const id of cases.split(' '))
       reviewed.set(id, { proof, outcome, test })
   }
@@ -122,26 +147,39 @@ function record(screen, control, action, state, expected, ref) {
               ? '1600x1000'
               : 'native'
         : 'unverified',
-      pass?.test === 'model-loopback' ? 'Playwright Electron, simulated loopback mirror' : pass ? 'Playwright Electron' : 'source',
+      pass
+        ? 'Playwright Electron' +
+          ({
+            'model-loopback': ', simulated loopback mirror',
+            'provider-controls': ', mocked account and intercepted API',
+            'update-controls': ', test key and simulated release source',
+          }[pass.test] || '')
+        : 'source',
       id,
       pass?.outcome || '',
       pass ? 'PASS' : blocked ? 'BLOCKED' : 'NOT RUN',
       blocked
         ? blocker
-        : pass?.test === 'relink'
-          ? 'Expected HTTP 400 for mismatched bytes'
-          : '',
+        : id === 'Updates.Invalid' && pass
+          ? 'Expected offline, invalid signature and invalid content errors'
+          : pass?.test === 'relink'
+            ? 'Expected HTTP 400 for mismatched bytes'
+            : '',
       pass?.proof || ref,
-      id === 'gallery-d99da08f0c-1'
-        ? '0.1.2 rapid seek rolled back'
-        : id === 'studio-1f16584a2c-1'
-          ? '0.1.4 passive wheel handler'
-          : '',
-      id === 'gallery-d99da08f0c-1' && pass
-        ? '0.1.3 and later range input and four arrow presses'
-        : id === 'studio-1f16584a2c-1' && pass
-          ? '0.1.5 wheel zoom, unchanged pixel ratio, no console error'
-          : '',
+      id === 'settings-8e0053e193-1'
+        ? '0.1.10 stale login state after quick sign-in'
+        : id === 'gallery-d99da08f0c-1'
+          ? '0.1.2 rapid seek rolled back'
+          : id === 'studio-1f16584a2c-1'
+            ? '0.1.4 passive wheel handler'
+            : '',
+      id === 'settings-8e0053e193-1' && pass
+        ? '0.1.11 final refresh and mocked account transition'
+        : id === 'gallery-d99da08f0c-1' && pass
+          ? '0.1.3 and later range input and four arrow presses'
+          : id === 'studio-1f16584a2c-1' && pass
+            ? '0.1.5 wheel zoom, unchanged pixel ratio, no console error'
+            : '',
     ]
     entries.push(row.map((v) => '"' + v.replaceAll('"', '""') + '"').join(','))
   }

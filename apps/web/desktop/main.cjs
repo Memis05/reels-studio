@@ -254,26 +254,35 @@ async function update(action) {
         })
       ).response === 1
     ) {
-      file = await download(m, app.getPath('temp'), controller.signal, (p) => {
+      file = await download(m, app.getPath('temp'), AbortSignal.any([
+        controller.signal, AbortSignal.timeout(60 * 60 * 1000),
+      ]), (p) => {
         win.setProgressBar(p / 100)
         send('progress:' + p)
       })
     }
+  } catch (e) {
+    if (controller.signal.aborted && e.name === 'AbortError') return info()
+    throw e
   } finally {
     controller = null
     win.setProgressBar(-1)
     send('progress:')
   }
-  if (
-    file &&
-    (
-      await dialog.showMessageBox(win, {
+  if (file) {
+    try {
+      const choice = await dialog.showMessageBox(win, {
         message: 'Zatvoriti studio i otvoriti provjereni instalacijski paket?',
         buttons: ['Kasnije', 'Instaliraj'],
       })
-    ).response === 1
-  )
-    await close(file)
+      if (choice.response === 1) await close(file)
+    } finally {
+      if (!closing) {
+        await fs.rm(file, { force: true })
+        await fs.rmdir(path.dirname(file))
+      }
+    }
+  }
   return info()
 }
 function fit(bounds) {

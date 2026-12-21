@@ -39,6 +39,54 @@ export const native = [
 ]
 export const checks = [
   [
+    'provider-controls',
+    'PASS simulated login pending and single external URL intercepted',
+    'Mocked login created once, disabled while pending, exact browser URL intercepted',
+    'settings-b974c69954-1 settings-20b75e11b5-1',
+  ],
+  [
+    'provider-controls',
+    'PASS simulated logout decline and accept',
+    'Final mocked login status visible, dismiss preserved account, accept issued one intercepted logout',
+    'settings-8e0053e193-1',
+  ],
+  [
+    'provider-controls',
+    'PASS simulated consent toggle disabled and single request review',
+    'Review disabled until consent, one intercepted request with expected scope, no provider job',
+    'steps-c593c71780-1 steps-7d2f0078ef-1',
+  ],
+  [
+    'provider-controls',
+    'PASS simulated consent toggle disabled and single request analysis',
+    'Analysis disabled until consent, one intercepted request with default range, no provider job',
+    'steps-c593c71780-2 steps-796d79b45d-1',
+  ],
+  [
+    'update-controls',
+    'PASS manual release link intercepted and opt-in persisted both ways',
+    'Mock source link intercepted and opt-in values read back from window.json',
+    'settings-8b1ff1abb4-1 settings-36d121eddf-1',
+  ],
+  [
+    'update-controls',
+    'PASS signed current version and no transfer',
+    'Checked signed current version from mock source without download',
+    'settings-0379e81a2b-1',
+  ],
+  [
+    'update-controls',
+    'PASS expected offline, signature and corrupt content errors without installation',
+    'Simulated outage, changed manifest and mismatched package visibly rejected',
+    'Updates.Invalid',
+  ],
+  [
+    'update-controls',
+    'PASS cancel at 50 percent, no partial download or error toast',
+    'Loopback transfer disconnected at half the payload and temporary directory removed',
+    'settings-4f911f1973-1 Updates.Cancel',
+  ],
+  [
     'model-loopback',
     'PASS rejected single-bit corruption',
     'Loopback mirror changed one bit of real weights, error visible, no installed model or pending workspace',

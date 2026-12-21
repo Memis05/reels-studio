@@ -69,6 +69,7 @@ async function download(m, dir, signal, progress) {
     return file
   } catch (e) {
     await fs.rm(file, { force: true })
+    await fs.rmdir(path.dirname(file))
     throw e
   }
 }
