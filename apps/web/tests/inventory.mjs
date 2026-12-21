@@ -29,7 +29,7 @@ if (process.argv.includes('--review')) {
         exit: 'lifecycle',
       }[test] || test
     const proof = 'output/' + tag + '-' + suite + '.log'
-    if (test === 'model' && !existsSync('../../' + proof)) continue
+    if (['model','model-loopback'].includes(test) && !existsSync('../../' + proof)) continue
     if (!existsSync('../../' + proof)) throw Error('Missing proof ' + proof)
     const log = readFileSync('../../' + proof, 'utf8')
     if (!log.trimEnd().endsWith('QA exit 0 version ' + version))
@@ -122,7 +122,7 @@ function record(screen, control, action, state, expected, ref) {
               ? '1600x1000'
               : 'native'
         : 'unverified',
-      pass ? 'Playwright Electron' : 'source',
+      pass?.test === 'model-loopback' ? 'Playwright Electron, simulated loopback mirror' : pass ? 'Playwright Electron' : 'source',
       id,
       pass?.outcome || '',
       pass ? 'PASS' : blocked ? 'BLOCKED' : 'NOT RUN',

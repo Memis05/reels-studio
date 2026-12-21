@@ -33,8 +33,47 @@ export const native = [
   ['Cache.Active', 'Clear idle cache during job', 'Active project intact'],
   ['Relink', 'Select moved original', 'Matching media restored'],
   ['Reinstall', 'Open project after reinstall', 'UUID and bytes match'],
+  ['File.ReadOnly', 'Import read-only Unicode video', 'Original and project copy remain byte-identical'],
+  ['Crash.Worker', 'Terminate active render worker and retry', 'Encoder exits, UI reports failure, no partial export, retry succeeds'],
+  ['Export.Sync', 'Reopen, edit, save and render 30 s clip repeatedly', 'Three exports with matching subtitles and A/V markers within 50 ms'],
 ]
 export const checks = [
+  [
+    'model-loopback',
+    'PASS rejected single-bit corruption',
+    'Loopback mirror changed one bit of real weights, error visible, no installed model or pending workspace',
+    'Models.Corrupt',
+  ],
+  [
+    'model-loopback',
+    'PASS loopback retry and verified local copy',
+    'Decline created no job, accepted transfer from simulated local mirror, retry matched source hashes',
+    'settings-7f54a44001-1',
+  ],
+  [
+    'model-loopback',
+    'PASS offline reuse and removal of loopback copy only',
+    'Offline ASR, removal dismissed then accepted, local source hashes unchanged',
+    'settings-dc775504b2-1',
+  ],
+  [
+    'render-recovery',
+    'PASS both originals preserved',
+    'Read-only 1080p source and imported copy unchanged after three exports',
+    'File.ReadOnly',
+  ],
+  [
+    'render-recovery',
+    'PASS cycle 1',
+    'Worker killed, encoder exited, error shown, workspace cleaned, retry decoded',
+    'Crash.Worker',
+  ],
+  [
+    'render-recovery',
+    'PASS cycle 3',
+    'Three distinct jobs, matching SRT and flash/tone checks at 1, 15 and 28 seconds',
+    'Export.Sync',
+  ],
   [
     'publish',
     'PASS reel metadata',

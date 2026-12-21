@@ -170,4 +170,6 @@ Windows 0.1.2 NSIS je lokalno instaliran nakon provjere nadogradnje 0.1.0 → 0.
 
 Windows 0.1.4 popravlja preciznost galerije i otkazivanje pregleda. Ponovljeni frontend build, web, Electron dev i instalirani windows-smoke PASS. Nadogradnja zadržava original. Novi pojedinačni testovi i logovi opisani su u MIGRATION_PROGRESS.md.
 
-Windows x64 0.1.10 je lokalni nepotpisani testni paket. Nadogradnja i deinstalacija sačuvale su probni projekat. [QA izvještaj](qa/QA_REPORT.md) bilježi 437/460 potvrđenih radnji nakon pojedinačnih ponavljanja, 18 blokiranih i pet neizvršenih. Ograničenja za fizičke uređaje, račune, macOS i javnu distribuciju ostaju otvorena. [Nastavak](../MIGRATION_PROGRESS.md).
+Windows x64 0.1.10 je lokalni nepotpisani testni paket. Nadogradnja i deinstalacija sačuvale su probni projekat. [QA izvještaj](qa/QA_REPORT.md) bilježi 443/463 potvrđenih radnji nakon pojedinačnih ponavljanja, 15 blokiranih i pet neizvršenih. Ograničenja za fizičke uređaje, račune, macOS i javnu distribuciju ostaju otvorena. [Nastavak](../MIGRATION_PROGRESS.md).
+
+Dodatni lokalni QA 0.1.10 uključuje deset izvoza, prekid zasebnog radnika i lokalni simulirani izvor modela. Puni lokalni pytest sa tri nova testa završio je sa 46 PASS i 2 SKIP. Detalji i ograničenja su u [QA izvještaju](qa/QA_REPORT.md).

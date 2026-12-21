@@ -65,5 +65,8 @@
 | 0.1.10 nadogradnja, sadržaj paketa, očuvanje projekta | PASS | output/0110-retained.log, 0110-files.log i docs/qa/QA_REPORT.md |
 | 0.1.10 editor, slojevi, titlovi, pojedinačni i grupni izvoz | PASS | output/0110-windows-smoke.log, 0110-studio.log, 0110-style.log i 0110-publish.log |
 | 0.1.10 prekid rendera, ponovni pokušaj i provjera jedinog izlaza | PASS | output/0110-lifecycle.log |
-| 0.1.10 Windows UI matrica | Djelimično | 437 PASS, 18 BLOCKED, 5 NOT RUN od 460, docs/qa/UI_CONTROLS.csv i MISSING_IDS.md |
+| 0.1.10 Windows UI matrica | Djelimično | 443 PASS, 15 BLOCKED, 5 NOT RUN od 463, docs/qa/UI_CONTROLS.csv i MISSING_IDS.md |
 | Potpuna vizuelna podudarnost, fizičko skaliranje, potpisana distribucija | Otvoreno | docs/qa/VISUAL_COMPARISON.md i docs/DESKTOP_RELEASE.md |
+| Kvar radnika, izvor samo za čitanje, 10 izvoza i A/V oznake | PASS | output/0110-render-recovery.log |
+| Oštećeni model, ponavljanje, offline CPU i uklanjanje | PASS, simuliran izvor | output/0110-model-loopback.log |
+| Nedostajući FFmpeg i simulirani EACCES i ENOSPC pri izvozu | PASS, API | output/0110-fault-full.log |
