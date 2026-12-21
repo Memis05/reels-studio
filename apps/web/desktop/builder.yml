@@ -1,0 +1,32 @@
+appId: studio.reels.desktop
+productName: Reels Studio AI
+artifactName: Reels-Studio-AI-${version}-${os}-${arch}.${ext}
+directories:
+  output: ../../../output/distribution
+  buildResources: ../../../output/desktop
+asar: true
+files:
+  - "*.cjs"
+  - "release.json"
+extraResources:
+  - from: ../../../output/desktop/runtime
+    to: runtime
+win:
+  target: nsis
+  icon: icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  deleteAppDataOnUninstall: false
+mac:
+  target: dmg
+  icon: icon.icns
+  category: public.app-category.video
+  hardenedRuntime: true
+  entitlements: entitlements.plist
+  entitlementsInherit: entitlements.plist
+  notarize: false
+publish: null

@@ -77,6 +77,25 @@ def execute(jid):
             )
 
 
+def supervise(pipe):
+    import psutil
+
+    # A raw pipe avoids a buffered reader lock at interpreter shutdown.
+    if not os.read(pipe, 1):
+        for child in reversed(psutil.Process().children(recursive=True)):
+            try:
+                child.kill()
+            except psutil.NoSuchProcess:
+                pass
+        os._exit(1)
+
+
 if __name__ == "__main__":
+    import threading
+
     if sys.stdin.buffer.readline() == b"go\n":
+        pipe = os.dup(0)
+        with open(os.devnull, "rb") as null:
+            os.dup2(null.fileno(), 0)
+        threading.Thread(target=supervise, args=(pipe,), daemon=True).start()
         execute(sys.argv[1])

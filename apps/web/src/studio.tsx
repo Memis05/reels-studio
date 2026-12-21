@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { desktop, recoveryKey } from './desktop'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AudioLines,
@@ -471,6 +472,46 @@ function StudioEditor({
   }, [clip, flushClip])
 
   const cap = clip.captions
+  const restoring = useRef<Dict|null>(null)
+  useEffect(()=>{
+    if(!desktop)return
+    try{
+      const draft=JSON.parse(localStorage.getItem(recoveryKey)||'null')
+      if(draft?.pid!==p.id)return
+      if(draft.rows)hist.commit(draft.rows)
+      if(draft.clip?.id===clip.id)setClip(draft.clip)
+      if(draft.reel&&p.clip.some((c:Dict)=>c.id===draft.reel.id)){
+        restoring.current=draft.reel
+        setReelId(draft.reel.id)
+      }
+    }catch{report('Oporavak nije uspio.')}
+  },[p.id])
+  useEffect(()=>{
+    if(restoring.current&&rclip?.id===restoring.current.id){
+      reel.commit(restoring.current)
+      restoring.current=null
+    }
+  },[rclip])
+  useEffect(()=>{
+    if(!desktop||restoring.current)return
+    const changed=JSON.stringify(rows)!==lastSaved.current||JSON.stringify(clip)!==clipSaved.current||reel.state!=='saved'
+    desktop.state(changed)
+    try{
+      if(changed)localStorage.setItem(recoveryKey,JSON.stringify({pid:p.id,rows,clip,reel:rclip}))
+      else if(JSON.parse(localStorage.getItem(recoveryKey)||'null')?.pid===p.id)localStorage.removeItem(recoveryKey)
+    }catch{report('Nema prostora za kopiju oporavka.')}
+  },[rows,clip,rclip,saveState,clipState,reel.state])
+  useEffect(()=>desktop?.subscribe(async command=>{
+    if(command!=='save'&&command!=='copy')return
+    if(!await flushRows()||!await flushClip()||!await reel.flush())return
+    try{
+      if(command==='copy'){
+        const other=await api(root(p)+'/duplicate','POST')
+        await client.invalidateQueries({queryKey:['projects']})
+        location.hash=other.id
+      }else report('Projekat je sačuvan.')
+    }catch(e){report(String(e))}
+  }))
   const setCap = (patch: Dict) => setClip((c) => ({ ...c, captions: { ...c.captions, ...patch } }))
 
   // While a reel is open, playback stays inside its range.

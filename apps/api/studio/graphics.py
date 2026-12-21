@@ -3,6 +3,7 @@
 import io
 import math
 import os
+import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from fastapi import APIRouter
@@ -22,6 +23,8 @@ def fontfile(style, pid, assets):
     if name == "Blinker":
         return Path(__file__).resolve().parents[3] / "CaptionForge" / "Blinker-Bold.ttf"
     if name in {"Arial", "Georgia"}:
+        if sys.platform == "darwin":
+            return Path("/System/Library/Fonts/Supplemental") / (name + (" Bold" if style["bold"] else "") + ".ttf")
         regular, bold = (
             ("arial.ttf", "arialbd.ttf")
             if name == "Arial"

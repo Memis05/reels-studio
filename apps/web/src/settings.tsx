@@ -5,6 +5,7 @@ import { Jobs } from './jobs'
 import { settingsSections } from './sidebar'
 import { byEffort, effortNames, useCodexModels } from './aimodel'
 import { CircleHelp } from 'lucide-react'
+import {desktop, type UpdateState} from './desktop'
 
 function read(key: string, fallback: string) {
   try {
@@ -75,7 +76,7 @@ export function Settings({
       ) : section === 'modeli' ? (
         <Models report={report} />
       ) : section === 'sistem' ? (
-        <SystemInfo />
+        <><SystemInfo /><DesktopOptions report={report}/></>
       ) : section === 'poslovi' ? (
         <Jobs report={report} />
       ) : (
@@ -318,7 +319,7 @@ function Models({ report }: { report: (s: string) => void }) {
           key={m.id}
           label={m.name}
           hint={
-            (m.available ? 'Spreman za obradu' : m.reason) +
+            (m.available ? 'Spreman za obradu' : m.reason) + ' · Whisper MIT · potrebno oko '+ (m.estimated_gb*1.2).toFixed(1)+' GB' +
             ' · ' +
             (m.downloaded
               ? (m.bytes / 1e9).toFixed(2) + ' GB na disku'
@@ -340,7 +341,7 @@ function Models({ report }: { report: (s: string) => void }) {
               <button
                 disabled={!m.installed}
                 onClick={() =>
-                  confirm('Preuzeti oko ' + m.estimated_gb + ' GB?') &&
+                  confirm('Preuzeti oko ' + m.estimated_gb + ' GB preko interneta sa '+(m.engine==='original'?'OpenAI':'Hugging Face')+'? Snimak se ne šalje.') &&
                   act(
                     () =>
                       api('/models/' + m.id + '/download?confirm=true', 'POST'),
@@ -365,6 +366,8 @@ function SystemInfo() {
   return (
     <div className="set-group">
       <Row label="Procesor">{s.cpu}</Row>
+      <Row label="Arhitektura">{s.arch}</Row>
+      <Row label="Slobodan disk">{(s.disk/2**30).toFixed(1)} GiB</Row>
       <Row label="Slobodan RAM">{(s.ram / 2 ** 30).toFixed(1)} GB</Row>
       <Row label="GPU">{s.gpu || 'NVIDIA GPU nije detektovan'}</Row>
       <Row label="FFmpeg">{s.ffmpeg || 'Nedostaje'}</Row>
@@ -377,4 +380,51 @@ function SystemInfo() {
       </Row>
     </div>
   )
+}
+
+function DesktopOptions({report}:{report:(s:string)=>void}){
+  const cache=useQuery({queryKey:['cache'],queryFn:()=>api('/cache')})
+  const [update,setUpdate]=useState<UpdateState>()
+  const [progress,setProgress]=useState('')
+  const [working,setWorking]=useState(false)
+  const [folder,setFolder]=useState('')
+  const data=cache.data
+  async function check(action:Parameters<NonNullable<typeof desktop>['updates']>[0]){
+    if(!desktop)return
+    setWorking(true)
+    try{setUpdate(await desktop.updates(action))}catch(e){report(String(e))}
+    finally{setWorking(false)}
+  }
+  React.useEffect(()=>{
+    check('status')
+    return desktop?.subscribe(cmd=>{if(cmd.startsWith('progress:'))setProgress(cmd.slice(9))})
+  },[])
+  async function clean(cat:string){
+    try{
+      const result=await api('/cache/'+cat,'POST')
+      await cache.refetch()
+      report('Oslobođeno '+result.freed.toLocaleString()+' B.')
+    }catch(e){report(String(e))}
+  }
+  return <div className="set-group">
+    {cache.error&&<p role="alert">{String(cache.error)}</p>}
+    {data&&<>
+      <Row label="Privremeni fajlovi" hint={data.location}>
+        <form onSubmit={e=>{e.preventDefault();clean('limit?limit='+new FormData(e.currentTarget).get('limit'))}}>
+          <input type="number" aria-label="Limit u MiB" name="limit" min={1} max={102400} required defaultValue={data.limit}/>
+          <button>Postavi limit (MiB)</button>
+        </form>
+      </Row>
+      {(['audio','video'] as const).map(k=><Row key={k} label={k==='audio'?'Zvučni talasi':'Sličice vremenske trake'} hint={data.usage[k].toLocaleString()+' B'}>
+        <button disabled={!data.usage[k]} onClick={()=>clean(k)}>Očisti {k}</button>
+      </Row>)}
+    </>}
+    {desktop&&<Row label="Folder za preuzimanja" hint={folder}><button onClick={()=>desktop?.folder().then(setFolder).catch(e=>report(String(e)))}>Izaberi folder</button></Row>}
+    {update&&<Row label={'Nadogradnje · '+update.version} hint={update.configured?'Provjera putem interneta preuzima informacije o verziji.':'Izvor nadogradnji nije podešen.'}>
+      {update.manual&&<button onClick={()=>check('manual')}>Izdanja</button>}
+      {update.configured&&<><label><input type="checkbox" checked={update.auto} onChange={()=>check('toggle')}/>Provjeri pri pokretanju</label>
+        <button disabled={working} onClick={()=>check('check')}>Provjeri sada</button>
+        {progress&&<button onClick={()=>check('cancel')}>Prekini {progress}%</button>}</>}
+    </Row>}
+  </div>
 }

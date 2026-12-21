@@ -75,7 +75,7 @@ def dispatch():
             )
             with worker_group(proc):
                 proc.stdin.write(b"go\n")
-                proc.stdin.close()
+                proc.stdin.flush()
                 while proc.poll() is None:
                     with db.tx() as conn:
                         current = conn.execute(
@@ -90,6 +90,8 @@ def dispatch():
                 kill_tree(proc)
             log(jid, "Pokretanje radnika nije uspjelo: " + str(exc))
         finally:
+            if proc and proc.stdin:
+                proc.stdin.close()
             with db.tx(True) as conn:
                 conn.execute(
                     "UPDATE jobs SET status=?,ended=?,log=log || ? WHERE id=? AND status='running'",
@@ -126,6 +128,8 @@ def clean_job(jid):
 
 
 def start():
+    from .maintenance import manage
+    manage("limit")
     global thread
     with db.tx(True) as conn:
         conn.execute(

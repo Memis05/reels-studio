@@ -1,0 +1,13 @@
+export type UpdateState={version:string,configured:boolean,auto:boolean,manual:boolean}
+declare global {
+ interface Window {
+ studioDesktop?:{
+ folder():Promise<string>
+ updates(action:'status'|'check'|'toggle'|'manual'|'cancel'):Promise<UpdateState>
+ subscribe(listener:(action:string)=>void):()=>void
+ state(dirty:boolean):void
+ }
+ }
+}
+export const desktop=window.studioDesktop
+export const recoveryKey='studio-recovery-v1'

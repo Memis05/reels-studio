@@ -119,6 +119,8 @@ def projects():
 def detail(pid: str):
     with db.tx() as conn:
         p = db.project(pid, conn)
+        if p["media"]:
+            p["missing"] = not (db.folder(pid) / p["media"]["file"]).is_file()
         for kind in [
             "clip",
             "suggestion",

@@ -7,6 +7,7 @@ import { resolve, join, dirname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { once } from 'node:events'
 import net from 'node:net'
+import {launch,stopServer} from './desktop.mjs'
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url))
 const scratch = mkdtempSync(join(tmpdir(), 'reels-browser-'))
@@ -77,10 +78,13 @@ try {
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
     'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   ].find((x) => x && existsSync(x))
-  browser = await chromium.launch({ executablePath: binary, headless: true })
-  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
+  if(process.env.DESKTOP)stopServer(server)
+  const desktop=process.env.DESKTOP?await launch(repo,scratch,env):null
+  browser = desktop?.app??await chromium.launch({ executablePath: binary, headless: true })
+  const page = desktop?.page??await browser.newPage({ viewport: { width: 1366, height: 768 } })
+  if(desktop)await page.setViewportSize({width:1366,height:768})
   activePage = page
-  const errors = []
+  const errors = desktop?.errors??[]
   page.on('pageerror', (e) => errors.push(e.message))
   const btn = (name) => page.getByRole('button', { name, exact: true })
   const label = (name) => page.getByLabel(name, { exact: true })
@@ -88,7 +92,7 @@ try {
   const step = async (name) => {
     if ((await btn(name).getAttribute('aria-pressed')) !== 'true') await btn(name).click()
   }
-  await page.goto(address)
+  if(!desktop)await page.goto(address)
   await label('Početni modul').selectOption('Projekti')
   await label('Naziv projekta').fill('Provjera montaže')
   await page.locator('input[type=file]').setInputFiles(fixture)
@@ -124,9 +128,15 @@ try {
   await label('Tekst titla 1').press('Enter')
   await expect(page.locator('.pe-save.saved')).toBeVisible({ timeout: 10000 })
   await step('Postavke titlova')
-  const download = page.waitForEvent('download')
+  if(desktop)await browser.evaluate(({session},folder)=>{
+    session.defaultSession.once('will-download',(_,item)=>item.setSavePath(folder+'/'+item.getFilename()))
+  },scratch)
+  const download = desktop?null:page.waitForEvent('download')
   await page.getByRole('link', { name: 'SRT', exact: true }).click()
-  await expect((await download).suggestedFilename()).toBe('titlovi.srt')
+  if(desktop){
+    const {readFileSync}=await import('node:fs')
+    await expect.poll(()=>existsSync(join(scratch,'titlovi.srt'))&&readFileSync(join(scratch,'titlovi.srt'),'utf8')).toContain('-->')
+  }else await expect((await download).suggestedFilename()).toBe('titlovi.srt')
   console.log(
     'PASS project editor, real upload, Bosnian, model + range selection, SRT import, edit and download',
   )
@@ -303,7 +313,7 @@ with db.tx(True) as c:
   const { writeFileSync } = await import('node:fs')
   writeFileSync(
     mp4,
-    Buffer.from(await (await fetch(address + final)).arrayBuffer()),
+    desktop?(await import('node:fs')).readFileSync(join(env.REELS_STORAGE,'projects',pid,'exports',final.split('/').at(-1).split('?')[0]+'.mp4')):Buffer.from(await (await fetch(address + final)).arrayBuffer()),
   )
   const rgb = execFileSync('ffmpeg', [
     '-v',
@@ -379,7 +389,7 @@ with db.tx(True) as c:
   throw error
 } finally {
   await browser?.close()
-  if (server.exitCode === null) {
+  if (!process.env.DESKTOP && server.exitCode === null) {
     const exited = once(server, 'exit')
     // The venv python.exe is a launcher: end the whole tree (real interpreter, ffmpeg) so
     // no child keeps a handle on the test storage.

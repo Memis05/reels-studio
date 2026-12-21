@@ -15,6 +15,9 @@ import { Home } from './home'
 import { Studio } from './studio'
 import './style.css'
 import './home.css'
+import '@fontsource/outfit/300.css'
+import '@fontsource/outfit/400.css'
+import { desktop, recoveryKey } from './desktop'
 
 function App() {
   const [pid, setPid] = useState(location.hash.slice(1)),
@@ -41,6 +44,23 @@ function App() {
   const p = detail.data,
     act = useAction(report)
   const pendingTab = React.useRef('')
+  React.useEffect(()=>{
+    if(!desktop)return
+    try{
+      const snapshot=localStorage.getItem(recoveryKey)
+      if(!snapshot)return
+      const draft=JSON.parse(snapshot)
+      if(confirm('Pronađene su nesačuvane izmjene. Vratiti ih? Odustani odbacuje kopiju za oporavak.')) open(draft.pid)
+      else localStorage.removeItem(recoveryKey)
+    }catch{report('Kopija za oporavak nije čitljiva.')}
+  },[])
+  React.useEffect(()=>desktop?.subscribe(command=>{
+    if(command==='settings'||command==='open'){
+      if(pid){report('Prvo se vratite na projekte.');return}
+      go(command==='open'?'Projekti':'Postavke')
+      if(command==='open')requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('input[type=file]')?.click())
+    }else if(!pid&&(command==='save'||command==='copy'))report('Otvorite projekat za spremanje.')
+  }))
   function hide(value: boolean) {
     setHidden(value)
     try {
@@ -99,7 +119,7 @@ function App() {
     await act(
       () =>
         api(
-          root(p) + '/media?name=' + encodeURIComponent(file.name),
+          root(p) + (p.missing ? '/relink' : '/media?name=' + encodeURIComponent(file.name)),
           'PUT',
           file,
           true,
@@ -129,13 +149,14 @@ function App() {
       <div className="project-shell">
         {toast}
         {detail.error && <p role="alert">{String(detail.error)}</p>}
-        {p && p.media && <Studio key={p.id} p={p} report={report} go={home} />}
-        {p && !p.media && (
+        {p && p.media && !p.missing && <Studio key={p.id} p={p} report={report} go={home} />}
+        {p && (!p.media||p.missing) && (
           <div className="project-empty">
             <button className="pe-back" onClick={home}>
               <ArrowLeft size={16} /> Projekti
             </button>
             <h1>{p.name}</h1>
+            {p.missing && <p>Nedostaje original. Ponovo povežite snimak {p.media.name}.</p>}
             <label
               className="drop"
               onDragOver={(e) => e.preventDefault()}

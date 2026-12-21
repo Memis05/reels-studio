@@ -1,4 +1,5 @@
 import os
+import sys
 import subprocess
 import tempfile
 import time
@@ -351,5 +352,8 @@ def get_export(pid: str, eid: str, srt: bool = False, download: bool = False):
 @router.post("/api/projects/{pid}/exports/{eid}/folder")
 def reveal(pid: str, eid: str):
     path = artifact(pid, eid)
-    os.startfile(str(path.parent))
+    if sys.platform == "darwin":
+        subprocess.run(["/usr/bin/open", "-R", str(path)], check=True, timeout=10)
+    else:
+        os.startfile(str(path.parent))
     return {"opened": True}

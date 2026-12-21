@@ -49,3 +49,9 @@
 | W17 | Zajednička biblioteka za intro, outro, overlay slike i fontove, dodavanje u reels i layere preko videa. | Potvrđeno | catalog.py, migracija 0003_catalog, reel.tsx `LibraryPanel`/`LayersPanel` · test_shared_library, windows-smoke.mjs (outro iz biblioteke na timeline-u) |
 | W18 | Stilski obrasci titlova (pilula, podvlačenje, pop riječ, karaoke, velika slova, boje obruba i sjene) jednaki u previewu i FFmpeg renderu. | Potvrđeno | captions.tsx, graphics.py, editor.py · test_caption_patterns, studio-smoke.mjs (preset), windows-smoke.mjs (dekodirani kadar = preview) |
 | W19 | Titlovi izmijenjeni AI doradom ili ručno i dalje ističu riječ po riječ uz zvuk: nepromijenjene riječi zadržavaju vrijeme iz Whispera, nove dobijaju vrijeme između susjeda, a titlovi bez vremena riječi (SRT, ranije AI izmjene) dobijaju procjenu po dužini riječi u previewu i renderu. | Potvrđeno | subtitles.py `retime`/`timed_words`, review.py `retext`, graphics.py `caption_at`, captions.tsx `retime`/`captionAt` · test_ai_edited_captions_keep_word_by_word_timing, test_retext_keeps_word_timing_for_karaoke |
+
+## Electron
+| Kriterij | Status | Dokaz |
+|---|---|---|
+| Izolacija prozora, CPU render i SRT u razvojnom Electronu | PASS | DESKTOP=dev, tests/studio-smoke.mjs i tests/windows-smoke.mjs u apps/web, output/dev.log i output/dev-retest.log |
+| Svi instalirani ciljevi | Otvoreno | docs/qa/UI_CONTROLS.csv i MIGRATION_PROGRESS.md |

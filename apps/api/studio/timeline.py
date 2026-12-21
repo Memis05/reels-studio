@@ -70,11 +70,24 @@ def waveform(pid: str):
     cache = db.folder(pid) / (Path(meta["file"]).stem + ".peaks.json")
     if not cache.exists():
         values = peaks(db.folder(pid) / meta["file"])
-        cache.write_text(json.dumps(values), "utf-8")
+        temp = cache.with_suffix("." + db.uid())
+        temp.write_text(json.dumps(values), "utf-8")
+        temp.replace(cache)
+        return {"duration":meta["duration"],"peaks":values}
     return {"duration": meta["duration"], "peaks": json.loads(cache.read_text("utf-8"))}
 
 
 def filmstrip(path, dest, duration, frames=FRAMES, height=54):
+    # One decode for short media. Retain sparse seeks for long recordings.
+    if 0 < duration <= 90:
+        try:
+            media.run(["ffmpeg","-v","error","-nostdin","-y","-i",path,
+                       "-vf",f"fps={frames}/{duration},scale=-2:{height},tile={frames}x1",
+                       "-frames:v","1","-q:v","3",dest])
+            if dest.exists() and dest.stat().st_size:
+                return
+        except ValueError:
+            dest.unlink(missing_ok=True)
     tiles = []
     with tempfile.TemporaryDirectory() as temp:
         for i in range(frames):
@@ -125,5 +138,10 @@ def get_filmstrip(pid: str):
         raise LookupError("Snimak nema video.")
     dest = db.folder(pid) / (Path(meta["file"]).stem + f".strip{FRAMES}.jpg")
     if not dest.exists():
-        filmstrip(db.folder(pid) / meta["file"], dest, meta["duration"])
+        tmp = dest.with_suffix("." + db.uid() + ".jpg")
+        try:
+            filmstrip(db.folder(pid) / meta["file"], tmp, meta["duration"])
+            tmp.replace(dest)
+        finally:
+            tmp.unlink(missing_ok=True)
     return FileResponse(dest, media_type="image/jpeg")

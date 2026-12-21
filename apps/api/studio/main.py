@@ -1,4 +1,7 @@
 from .api import app, mount_web
+from . import maintenance
+
+app.include_router(maintenance.router)
 from . import jobs, speech, subtitles
 from . import analysis, clips, editor, render
 from . import playback, graphics, timeline, library, review, settings, catalog

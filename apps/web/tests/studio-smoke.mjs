@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { once } from 'node:events'
 import net from 'node:net'
+import {launch,stopServer,verifyOutput} from './desktop.mjs'
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url))
 const scratch = mkdtempSync(join(tmpdir(), 'reels-studio-'))
@@ -28,6 +29,7 @@ execFileSync('ffmpeg', [
   '-f', 'lavfi', '-i', 'sine=frequency=330', '-t', '8',
   '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', fixture,
 ])
+const start = performance.now()
 const server = spawn(
   join(repo, '.venv', 'Scripts', 'python.exe'),
   ['-m', 'uvicorn', 'studio.main:app', '--host', '127.0.0.1', '--port', String(port)],
@@ -38,6 +40,7 @@ try {
   await expect
     .poll(async () => (await fetch(address).catch(() => ({ status: 0 }))).status, { timeout: 30000 })
     .toBe(200)
+  console.log('serverMs', performance.now()-start)
   const token = (await (await fetch(address + '/api/session')).json()).token
   const call = async (path, method, body, raw) => {
     const r = await fetch(address + '/api' + path, {
@@ -59,13 +62,20 @@ try {
   })
 
   const binary = [process.env.REELS_BROWSER, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((x) => x && existsSync(x))
-  browser = await chromium.launch({ executablePath: binary, headless: true })
-  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } })
-  const errors = []
+  const launchTime = performance.now()
+  if(process.env.DESKTOP)stopServer(server)
+  const desktop=process.env.DESKTOP?await launch(repo,scratch,env):null
+  browser = desktop?.app??await chromium.launch({ executablePath: binary, headless: true })
+  const page = desktop?.page??await browser.newPage({ viewport: { width: 1600, height: 1000 } })
+  if(desktop)await page.setViewportSize({width:1600,height:1000})
+  const errors = desktop?.errors??[]
+  const project=async()=>desktop?await page.evaluate(async id=>(await fetch('/api/projects/'+id)).json(),p.id):await (await fetch(address + '/api/projects/' + p.id)).json()
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('response', (r) => r.status() >= 400 && console.log('HTTP', r.status(), r.url()))
   if (process.env.STUDIO_DEBUG) { page.on('console', (m) => console.log('console', m.text())); page.on('request', (r) => r.method() !== 'GET' && console.log('req', r.method(), r.url())); page.on('response', (r) => r.request().method() !== 'GET' && console.log('res', r.status(), r.url())) }
-  await page.goto(address)
+  if(!desktop)await page.goto(address)
+  await expect(page.getByRole('list', { name: 'Svi projekti' })).toBeVisible()
+  console.log('launchMs',performance.now()-launchTime)
   await page.getByRole('list', { name: 'Svi projekti' }).getByText('Studio provjera').click()
   // The project opens straight in the editor with the captions panel (step 2).
   await expect(page.locator('.pe')).toBeVisible()
@@ -84,7 +94,7 @@ try {
   await expect(page.getByLabel('Tekst titla 1', { exact: true })).toHaveValue('Dobro došli u Studio!')
   await expect(page.locator('.pe-save.saved')).toBeVisible({ timeout: 10000 })
   const first = async () =>
-    (await (await fetch(address + '/api/projects/' + p.id)).json()).transcript.find((d) => d.id === 'edited').segments[0]
+    (await project()).transcript.find((d) => d.id === 'edited').segments[0]
   await expect.poll(async () => (await first()).text, { timeout: 10000 }).toBe('Dobro došli u Studio!')
   if ((await first()).words[3].start !== 1.5) throw Error('Word timing not preserved')
 
@@ -95,6 +105,7 @@ try {
   await page.getByRole('button', { name: 'Poništi' }).first().click()
   await expect(page.locator('.cs-block')).toHaveCount(2)
   await page.screenshot({ path: join(shots, 'studio-captions.png') })
+  if(process.env.MEASURE) await (await import('./measure.mjs')).sample(page,shots)
 
   // Style: apply a preset and switch to 9:16.
   await page.getByRole('button', { name: 'Postavke titlova' }).click()
@@ -106,9 +117,12 @@ try {
 
   // Render the final MP4 with captions.
   await page.getByRole('button', { name: 'Download', exact: true }).click()
+  const render = performance.now()
   await page.getByRole('button', { name: 'Renderuj video' }).click()
   await expect(page.locator('.cs-export')).toHaveCount(1, { timeout: 180000 })
-  const exp = (await (await fetch(address + '/api/projects/' + p.id)).json()).export[0]
+  console.log('renderMs',performance.now()-render)
+  const exp = (await project()).export[0]
+  verifyOutput(env.REELS_STORAGE,p.id)
   if (exp.meta.width !== 1080 || exp.meta.height !== 1920 || Math.abs(exp.meta.duration - 8) > 0.2)
     throw Error('Unexpected export ' + JSON.stringify(exp.meta))
   await page.screenshot({ path: join(shots, 'studio-export.png') })
@@ -116,7 +130,7 @@ try {
   console.log('PASS caption studio: list, karaoke preview, word edit autosave, split/undo, preset, 9:16 MP4 render')
 } finally {
   await browser?.close()
-  server.kill()
+  if(!process.env.DESKTOP)stopServer(server)
   await new Promise((r) => setTimeout(r, 800))
   if (!process.env.STUDIO_SHOTS) rmSync(scratch, { recursive: true, force: true })
 }

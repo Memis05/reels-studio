@@ -162,3 +162,6 @@ Provjere:
 - `scripts/test-windows.ps1`: 40 prošlo, 2 preskočena zbog pristanka. Novi su `test_ai_edited_captions_keep_word_by_word_timing` i `test_layer_order_decides_what_is_in_front`;
 - `npm run build`;
 - `studio-smoke.mjs` i `windows-smoke.mjs` prolaze (redoslijed layera, sakrivanje, prikaz kao u renderu).
+
+## Electron · lokalna grana
+Evidencija migracije, rezultata i nastavka je u [MIGRATION_PROGRESS.md](../MIGRATION_PROGRESS.md). Web i Electron dev koriste isti Vite build. Nema objave.

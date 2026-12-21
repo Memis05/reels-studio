@@ -474,7 +474,7 @@ export function AiPanel({
       </Section>
       <label className="pe-check">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-        <span>Pristajem da se tekst titlova pošalje na doradu. Audio i video ostaju na računaru.</span>
+          <span>Pristajem da se tekst titlova s vremenima pošalje na doradu putem Codexa. Audio i video ostaju na računaru. Mogući su troškovi prema mom planu.</span>
       </label>
       <button
         className="pe-primary"
@@ -712,7 +712,7 @@ export function HighlightsPanel({
       </Section>
       <label className="pe-check">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-        <span>Odobravam slanje teksta titlova putem moje ChatGPT prijave.</span>
+          <span>Odobravam slanje teksta titlova s vremenima putem moje ChatGPT prijave. Mogući su troškovi prema mom planu.</span>
       </label>
       <button
         className="pe-primary"

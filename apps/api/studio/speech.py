@@ -142,6 +142,8 @@ def system():
         aligners=[p.name for p in (MODELS / "alignment").glob("*") if p.is_dir()],
         diarization=(MODELS / "diarization" / "config.yaml").is_file(),
         cpu=platform.processor() or platform.machine(),
+        arch=platform.machine(),
+        disk=shutil.disk_usage(db.ROOT).free,
         ram=psutil.virtual_memory().available,
         gpu=gpu,
         ffmpeg=shutil.which("ffmpeg"),
@@ -214,7 +216,12 @@ def download(profile: str, confirm: bool = False):
     info = profile_info(profile)
     if not info["installed"] or info["downloaded"]:
         raise ValueError(info["reason"] or "Model je već dostupan.")
+    if shutil.disk_usage(db.ROOT).free < info["estimated_gb"] * 1.2e9:
+        raise ValueError("Nema dovoljno slobodnog prostora za model.")
     with db.tx(True) as conn:
+        for row in conn.execute("SELECT id,args FROM jobs WHERE kind='download' AND status IN ('queued','running')"):
+            if json.loads(row["args"])["profile"] == profile:
+                return {"id": row["id"]}
         return {"id": enqueue(conn, None, "download", {"profile": profile})}
 
 
@@ -288,8 +295,7 @@ def perform(jid, pid, kind, args):
                 subprocess.run(
                     [
                         interpreter(engine),
-                        "-c",
-                        "from huggingface_hub import snapshot_download; import sys; snapshot_download(sys.argv[1],local_dir=sys.argv[2])",
+                        str(Path(__file__).with_name("verified_model.py")),
                         "Systran/faster-whisper-" + size,
                         str(dest),
                     ],
@@ -348,6 +354,7 @@ def perform(jid, pid, kind, args):
                     ],
                     stdout=subprocess.DEVNULL,
                     stderr=errors,
+                    stdin=subprocess.DEVNULL,
                     env={
                         **os.environ,
                         "HF_HUB_OFFLINE": "1",
