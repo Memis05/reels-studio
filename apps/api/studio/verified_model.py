@@ -25,7 +25,9 @@ if __name__ == "__main__":
     repo, dest = sys.argv[1:]
     meta = HfApi(token=False).model_info(repo, files_metadata=True)
     files = {item.rfilename: item for item in meta.siblings}
-    for name in ("config.json", "tokenizer.json", "vocabulary.txt", "model.bin"):
+    vocab = "vocabulary.json" if "vocabulary.json" in files else "vocabulary.txt"
+    extras = ["preprocessor_config.json"] if "preprocessor_config.json" in files else []
+    for name in ("config.json", "tokenizer.json", vocab, *extras, "model.bin"):
         item = files[name]
         path = hf_hub_download(
             repo, name, revision=meta.sha, local_dir=dest, token=False

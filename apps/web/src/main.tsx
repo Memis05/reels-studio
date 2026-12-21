@@ -50,8 +50,10 @@ function App() {
       const snapshot=localStorage.getItem(recoveryKey)
       if(!snapshot)return
       const draft=JSON.parse(snapshot)
-      if(confirm('Pronađene su nesačuvane izmjene. Vratiti ih? Odustani odbacuje kopiju za oporavak.')) open(draft.pid)
-      else localStorage.removeItem(recoveryKey)
+      ask({title:'Oporavak projekta',description:'Pronađene su nesačuvane izmjene. Vratite ih ili odbacite kopiju za oporavak.',confirm:'Vrati izmjene',cancel:'Odbaci kopiju',dismiss:()=>{
+        localStorage.removeItem(recoveryKey)
+        desktop?.snapshot(null).catch(e=>report(String(e)))
+      },run:async()=>open(draft.pid)})
     }catch{report('Kopija za oporavak nije čitljiva.')}
   },[])
   React.useEffect(()=>desktop?.subscribe(command=>{
@@ -76,6 +78,7 @@ function App() {
   }
   const home = () => open('')
   function search() {
+    if(desktop&&pid&&localStorage.getItem(recoveryKey)){report('Prvo sačuvajte izmjene.');return}
     if (pid || page !== 'Projekti') home()
     requestAnimationFrame(() => searchRef.current?.focus())
   }
@@ -83,7 +86,7 @@ function App() {
     if (!pid) return
     api('/projects/' + pid + '/opened', 'POST')
       .then(() => client.invalidateQueries({ queryKey: ['projects'] }))
-      .catch(() => {})
+      .catch(e => report(String(e)))
   }, [pid])
   React.useEffect(() => {
     const f = () => {
@@ -238,6 +241,29 @@ function App() {
     </div>
   )
 }
+async function mount(){
+if(desktop){
+  try{
+    const draft=await desktop.recover()
+    if(draft){
+      // A renderer reload can race the final snapshot deletion. Never apply
+      // a draft through the URL before an explicit restore decision.
+      const saved=JSON.parse(draft)
+      const project=await api('/projects/'+saved.pid)
+      const rows=project.transcript.find((t:any)=>t.id==='edited')?.segments||[]
+      const clip=project.clip.find((c:any)=>c.id===saved.clip.id)
+      const reel=saved.reel&&project.clip.find((c:any)=>c.id===saved.reel.id)
+      const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
+      if(same(rows,saved.rows)&&same(clip,saved.clip)&&same(reel,saved.reel)){
+        await desktop.snapshot(null)
+        localStorage.removeItem(recoveryKey)
+      }else{
+        history.replaceState(null,'',location.pathname)
+        localStorage.setItem(recoveryKey,draft)
+      }
+    }else localStorage.removeItem(recoveryKey)
+  }catch{alert('Kopija za oporavak nije dostupna. Provjerite slobodan prostor.')}
+}
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider
     client={
@@ -251,3 +277,5 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </QueryClientProvider>,
 )
+}
+void mount()

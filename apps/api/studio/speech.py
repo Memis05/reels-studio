@@ -42,6 +42,7 @@ def package_ready(python, module, mtime):
         return (
             subprocess.run(
                 [python, "-c", "import " + module],
+                stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=90,
@@ -195,6 +196,10 @@ def schedule(pid: str, operation: Literal["transcribe", "compare"], opt: SpeechO
         if operation == "compare" and opt.start >= meta["duration"]:
             raise ValueError("Početak je izvan snimka.")
         base_revision = subtitles.active(pid, conn).get("revision")
+        for row in conn.execute("SELECT id,args FROM jobs WHERE project=? AND kind=? AND status IN ('queued','running')", (pid, operation)):
+            args = json.loads(row["args"])
+            if all(args.get(key) == value for key, value in opt.model_dump().items()) and args.get("base_revision") == base_revision:
+                return {"id":row["id"]}
         return {
             "id": enqueue(
                 conn,
@@ -273,6 +278,24 @@ def inference_rss(process):
     return total
 
 
+def receive_model(jid, command, folder, expected):
+    deadline = time.monotonic() + 14400
+    with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL, env={**os.environ,"HF_HUB_DISABLE_TELEMETRY":"1"}) as proc:
+        while proc.poll() is None:
+            if time.monotonic() > deadline:
+                proc.kill()
+                raise ValueError("Preuzimanje je isteklo. Pokušajte ponovo.")
+            try:
+                total = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+                log(jid, f"Preuzeto {total//10**6} MB · provjera integriteta prije instalacije", min(0.99,total/expected))
+            except FileNotFoundError:
+                pass
+            time.sleep(1)
+        if proc.returncode:
+            raise ValueError("Preuzimanje ili provjera modela nije uspjela. Provjerite internet i prostor pa ponovite.")
+
+
 def perform(jid, pid, kind, args):
     profile = args["profile"]
     _, engine, size = PROFILES[profile]
@@ -285,22 +308,20 @@ def perform(jid, pid, kind, args):
             dest.mkdir(exist_ok=True)
             code = "import sys,whisper; whisper._download(whisper._MODELS['large-v3'],sys.argv[1],False)"
             with tempfile.TemporaryDirectory() as temp:
-                subprocess.run(
-                    [interpreter(engine), "-c", code, temp], check=True, timeout=14400
-                )
+                receive_model(jid, [interpreter(engine), "-c", code, temp], Path(temp), 3.1e9)
                 (Path(temp) / "large-v3.pt").replace(dest / "large-v3.pt")
         else:
             with tempfile.TemporaryDirectory() as temp:
                 dest = Path(temp) / "snapshot"
-                subprocess.run(
+                receive_model(jid,
                     [
                         interpreter(engine),
                         str(Path(__file__).with_name("verified_model.py")),
                         "Systran/faster-whisper-" + size,
                         str(dest),
                     ],
-                    check=True,
-                    timeout=14400,
+                    dest,
+                    1.5e9 if profile=="medium" else 3.1e9,
                 )
                 dest.replace(MODELS / profile)
         return []

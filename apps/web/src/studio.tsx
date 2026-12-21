@@ -423,7 +423,7 @@ function StudioEditor({
       const doc = await api(root(p) + '/subtitles', 'PUT', { segments: rows })
       savedRev.current = doc.revision
       lastSaved.current = body
-      setSaveState('saved')
+      setSaveState(JSON.stringify(rowsRef.current)===body?'saved':'dirty')
       client.invalidateQueries({ queryKey: ['project', p.id] })
       return true
     } catch (e) {
@@ -453,7 +453,7 @@ function StudioEditor({
     try {
       await api(root(p) + '/clips/' + clip.id, 'PUT', clip)
       clipSaved.current = body
-      setClipState('saved')
+      setClipState(JSON.stringify(clipRef.current)===body?'saved':'dirty')
       return true
     } catch (e) {
       setClipState('dirty')
@@ -472,6 +472,23 @@ function StudioEditor({
   }, [clip, flushClip])
 
   const cap = clip.captions
+  const [typing,setTyping]=useState<{id:number,text:string}|null>(null)
+  useEffect(()=>{
+    if(!desktop)return
+    function input(e:Event){
+      const el=e.target as HTMLInputElement
+      if(!el.dataset?.segment)return
+      const id=Number(el.dataset.segment)
+      const row=rows.find(r=>r.id===id)
+      if(!row)return
+      const text=el.dataset.word===undefined?el.value:textOf(row.words.map((w,i)=>i===Number(el.dataset.word)?{...w,word:' '+el.value}:w))
+      setTyping(text===row.text?null:{id,text})
+    }
+    const reset=(e:Event)=>{if((e.target as HTMLElement).dataset?.segment)setTyping(null)}
+    document.addEventListener('input',input)
+    document.addEventListener('focusout',reset)
+    return ()=>{document.removeEventListener('input',input);document.removeEventListener('focusout',reset)}
+  },[rows])
   const restoring = useRef<Dict|null>(null)
   useEffect(()=>{
     if(!desktop)return
@@ -494,15 +511,25 @@ function StudioEditor({
   },[rclip])
   useEffect(()=>{
     if(!desktop||restoring.current)return
-    const changed=JSON.stringify(rows)!==lastSaved.current||JSON.stringify(clip)!==clipSaved.current||reel.state!=='saved'
+    const changed=!!typing||JSON.stringify(rows)!==lastSaved.current||JSON.stringify(clip)!==clipSaved.current||reel.state!=='saved'
     desktop.state(changed)
     try{
-      if(changed)localStorage.setItem(recoveryKey,JSON.stringify({pid:p.id,rows,clip,reel:rclip}))
-      else if(JSON.parse(localStorage.getItem(recoveryKey)||'null')?.pid===p.id)localStorage.removeItem(recoveryKey)
+      if(changed){
+        const draft=typing?rows.map(s=>s.id===typing.id?{...s,text:typing.text,words:retimeText(s,typing.text)}:s):rows
+        const body=JSON.stringify({pid:p.id,rows:draft,clip,reel:rclip})
+        desktop.snapshot(body).catch(e=>report(String(e)))
+        localStorage.setItem(recoveryKey,body)
+      }
+      else if(JSON.parse(localStorage.getItem(recoveryKey)||'null')?.pid===p.id){
+        localStorage.removeItem(recoveryKey)
+        desktop.snapshot(null).catch(e=>report(String(e)))
+      }
     }catch{report('Nema prostora za kopiju oporavka.')}
-  },[rows,clip,rclip,saveState,clipState,reel.state])
+  },[rows,clip,rclip,saveState,clipState,reel.state,typing])
   useEffect(()=>desktop?.subscribe(async command=>{
     if(command!=='save'&&command!=='copy')return
+    if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
+    await new Promise(resolve=>requestAnimationFrame(resolve))
     if(!await flushRows()||!await flushClip()||!await reel.flush())return
     try{
       if(command==='copy'){
@@ -671,13 +698,16 @@ function StudioEditor({
           ? 'Nespremljene izmjene'
           : 'Sve spremljeno'
 
+  const rendering = useRef(false)
   async function render(quality: string, preview = false) {
+    if(rendering.current)return
     if (!rows.length) {
       report('Prvo napravite titlove (Whisper ili ručno).')
       return
     }
-    if (!(await flushRows()) || !(await flushClip())) return
+    rendering.current=true
     try {
+      if (!(await flushRows()) || !(await flushClip())) return
       await api(root(p) + '/render', 'POST', {
         ids: [clip.id],
         preview,
@@ -689,6 +719,8 @@ function StudioEditor({
       client.invalidateQueries()
     } catch (e) {
       report(String(e))
+    } finally {
+      rendering.current=false
     }
   }
 
@@ -854,7 +886,12 @@ function StudioEditor({
           </div>
         ) : (
           <div className="pe-top-l">
-            <button className="pe-icon" aria-label="Nazad na projekte" title="Nazad na projekte" onClick={() => go('Projekti')}>
+            <button className="pe-icon" aria-label="Nazad na projekte" title="Nazad na projekte" onClick={async() => {
+              if(desktop&&(!(await flushRows())||!(await flushClip())||!(await reel.flush())))return
+              desktop?.state(false)
+              if(desktop){localStorage.removeItem(recoveryKey);await desktop.snapshot(null).catch(e=>report(String(e)))}
+              go('Projekti')
+            }}>
               <PanelLeft size={17} />
             </button>
             <h1 title={p.name}>{p.name}</h1>
@@ -1171,7 +1208,7 @@ function StudioEditor({
             )}
             {tab === 'export' && (
               <div className="pe-body">
-                <ExportPanel p={p} clip={clip} jobs={jobs} render={render} />
+                <ExportPanel p={p} clip={clip} jobs={jobs} render={render} report={report} />
               </div>
             )}
           </aside>
@@ -1407,6 +1444,8 @@ function CaptionCard({
                   key={i}
                   autoFocus
                   className="cs-chip-input"
+                  data-segment={s.id}
+                  data-word={i}
                   defaultValue={w.word.trim()}
                   onBlur={(e) => {
                     editWord(s, i, e.target.value)
@@ -1440,6 +1479,7 @@ function CaptionCard({
         )}
         <textarea
           aria-label={'Tekst titla ' + n}
+          data-segment={s.id}
           value={text}
           rows={Math.min(4, Math.max(1, Math.ceil(text.length / 42)))}
           onChange={(e) => setText(e.target.value)}
@@ -1633,6 +1673,7 @@ function WhisperPanel({
 }
 
 function ExportPanel({
+  report,
   p,
   clip,
   jobs,
@@ -1642,6 +1683,7 @@ function ExportPanel({
   clip: Dict
   jobs: Dict[]
   render: (q: string, preview?: boolean) => void
+  report: Report
 }) {
   const [quality, setQuality] = useState('standard')
   const exports = p.export.filter((e: Dict) => e.clip === clip.id).reverse()
@@ -1663,10 +1705,10 @@ function ExportPanel({
           <option value="high">Visoki (sporije)</option>
         </select>
       </Field>
-      <button className="cs-accent wide" onClick={() => render(quality)}>
+      <button className="cs-accent wide" disabled={active.length>0} onClick={() => render(quality)}>
         <Film size={16} /> Renderuj video
       </button>
-      <button className="wide" onClick={() => render('preview', true)}>
+      <button className="wide" disabled={active.length>0} onClick={() => render('preview', true)}>
         Testni preview prvih 5 s
       </button>
       {active.map((j) => (
@@ -1697,7 +1739,7 @@ function ExportPanel({
               </a>
               <button
                 className="link"
-                onClick={() => api(root(p) + '/exports/' + e.id + '/folder', 'POST').catch(() => {})}
+                onClick={() => api(root(p) + '/exports/' + e.id + '/folder', 'POST').catch(e=>report(String(e)))}
               >
                 Otvori folder
               </button>

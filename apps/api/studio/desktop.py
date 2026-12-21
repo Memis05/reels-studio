@@ -1,5 +1,6 @@
 """Private desktop transport. No persistent server credential or browser listener on LAN."""
 
+import asyncio
 import os
 import socket
 import sys
@@ -54,7 +55,11 @@ def run():
 
     threading.Thread(target=watch, daemon=True).start()
     print(port, flush=True)
-    server.run(sockets=[sock])
+    # Selector transport handles abrupt closure of outstanding Range/SSE
+    # sockets without Proactor's shutdown-on-reset race on Windows 3.10.
+    if os.name == "nt":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    asyncio.run(server.serve(sockets=[sock]))
 
 
 if __name__ == "__main__":

@@ -55,3 +55,7 @@
 |---|---|---|
 | Izolacija prozora, CPU render i SRT u razvojnom Electronu | PASS | DESKTOP=dev, tests/studio-smoke.mjs i tests/windows-smoke.mjs u apps/web, output/dev.log i output/dev-retest.log |
 | Svi instalirani ciljevi | Otvoreno | docs/qa/UI_CONTROLS.csv i MIGRATION_PROGRESS.md |
+| Instalirani Windows x64 0.1.2 na razvojnom računaru, ponovna instalacija, UI i mediji | Djelimično | output/012-*.log, docs/qa/UI_CONTROLS.csv |
+| Windows CPU Medium, puna i ograničena transkripcija | PASS | DESKTOP postavljen na instalirani exe, node apps/web/tests/asr-desktop.mjs |
+| Windows prekid pri unosu i izvozu, vraćanje, odbacivanje i čuvanje kopije | PASS | EXIT_CASES=1, node apps/web/tests/lifecycle.mjs, output/012-exit.log |
+| macOS arm64 i x64 | BLOCKED | Potrebni lokalni Mac računari |

@@ -127,6 +127,12 @@ try {
   await label('Tekst titla 1').fill('Čuvaj izvorni snimak.')
   await label('Tekst titla 1').press('Enter')
   await expect(page.locator('.pe-save.saved')).toBeVisible({ timeout: 10000 })
+  if(desktop)await expect.poll(()=>page.evaluate(async()=>{
+    const id=location.hash.slice(1)
+    const p=await(await fetch('/api/projects/'+id)).json()
+    const draft=await window.studioDesktop.recover()
+    return [p.transcript.find(t=>t.id==='edited')?.segments[0].text,draft===null]
+  }),{timeout:10000}).toEqual(['Čuvaj izvorni snimak.',true])
   await step('Postavke titlova')
   if(desktop)await browser.evaluate(({session},folder)=>{
     session.defaultSession.once('will-download',(_,item)=>item.setSavePath(folder+'/'+item.getFilename()))

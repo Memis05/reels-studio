@@ -262,6 +262,7 @@ function PreviewModal({
 }) {
   const video = useRef<HTMLVideoElement>(null)
   const [t, setT] = useState(s.start)
+  const [issue,setIssue]=useState('')
   const [playing, setPlaying] = useState(false)
   const len = s.end - s.start
   useEffect(() => {
@@ -297,7 +298,8 @@ function PreviewModal({
     if (!v) return
     if (!v.paused) return v.pause()
     if (v.currentTime < s.start || v.currentTime >= s.end - 0.05) v.currentTime = s.start
-    v.play().catch(() => {})
+    setIssue('')
+    v.play().catch(e=>{if(e.name!=='AbortError')setIssue('Reprodukcija nije dostupna. Provjerite original i kompatibilnu kopiju.')})
   }
   return (
     <div className="pe-modal" role="dialog" aria-modal="true" aria-label={'Pregled reelsa: ' + s.title} onClick={close}>
@@ -313,6 +315,7 @@ function PreviewModal({
             <X size={17} />
           </button>
         </div>
+        {issue&&<p role="alert">{issue}</p>}
         <div className="pe-modal-video" onClick={toggle}>
           <Player
             project={p}

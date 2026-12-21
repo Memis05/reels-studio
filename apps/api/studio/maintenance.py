@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import os
 import threading
@@ -46,7 +47,10 @@ def manage(category=None, limit=None):
             tmp = limit_file.with_suffix(".tmp")
             tmp.write_text(str(limit), "ascii")
             tmp.replace(limit_file)
-        maximum = int(limit_file.read_text("ascii")) if limit_file.exists() else 512
+        try:
+            maximum = int(limit_file.read_text("ascii")) if limit_file.exists() else 512
+        except ValueError:
+            maximum = 512
         active = {
             r[0]
             for r in conn.execute(
@@ -100,10 +104,14 @@ async def relink(pid: str, request: Request):
         raise ValueError("Original postoji ili je putanja neispravna.")
     folder.mkdir(parents=True, exist_ok=True)
     tmp = folder / (db.uid() + dest.suffix)
+    digest = hashlib.sha256()
     try:
         with tmp.open("xb") as out:
             async for chunk in request.stream():
+                await asyncio.to_thread(digest.update, chunk)
                 await asyncio.to_thread(out.write, chunk)
+        if old.get("sha256") and old["sha256"] != digest.hexdigest():
+            raise ValueError("Kontrolni zbir ne odgovara originalu.")
         new = await asyncio.to_thread(media.probe, tmp)
         if any(
             old[k] != new[k]

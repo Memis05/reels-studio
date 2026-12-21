@@ -1,0 +1,108 @@
+import {expect} from '@playwright/test'
+import {launch} from './desktop.mjs'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {tmpdir} from 'node:os'
+import {mkdtempSync} from 'node:fs'
+import {rm} from 'node:fs/promises'
+
+const repo=fileURLToPath(new URL('../../../',import.meta.url))
+const scratch=mkdtempSync(join(tmpdir(),'reels-library-'))
+const env={...process.env,REELS_STORAGE:join(scratch,'data'),PYTHONUTF8:'1'}
+const {app,page,errors}=await launch(repo,scratch,env)
+const btn=name=>page.getByRole('button',{name,exact:true})
+const label=name=>page.getByLabel(name,{exact:true})
+const menu=name=>page.getByRole('menuitem',{name,exact:true})
+const dt=page.getByRole('dialog')
+const titles=page.locator('.tile-open')
+const options=name=>page.locator('.tile').filter({hasText:name}).getByRole('button',{name:'Opcije projekta '+name})
+const search=page.getByRole('searchbox')
+try{
+ await page.setViewportSize({width:1366,height:768})
+ await expect(btn('Kreiraj projekat')).toBeDisabled()
+ await page.keyboard.press('Control+b')
+ await expect(page.locator('.sb-hidden')).toHaveCount(1)
+ await btn('Prikaži bočnu traku').click()
+ await expect(page.locator('.sb-hidden')).toHaveCount(0)
+ await btn('Sakrij bočnu traku').click()
+ await expect(page.locator('.sb-hidden')).toHaveCount(1)
+ await page.keyboard.press('Control+b')
+ await btn('Novi folder').click()
+ await label('Naziv foldera').fill('Ljeto')
+ await btn('Kreiraj').click()
+ await btn('Opcije foldera Ljeto').click()
+ await expect(menu('Preimenuj folder')).toBeFocused()
+ await page.keyboard.press('Enter')
+ await label('Naziv foldera').fill('Zima')
+ await btn('Sačuvaj').click()
+ await expect(btn('Opcije foldera Zima')).toBeAttached()
+ console.log('PASS sidebar, keyboard and folder creation/rename')
+ for(const name of ['Prvi','Srednji','Zadnji']){
+ await label('Naziv projekta').fill(name)
+ await label('Naziv projekta').press('Enter')
+ await expect(page.getByRole('heading',{name,exact:true})).toBeVisible()
+ await btn('Projekti').click()
+ await expect(page.locator('.tile').filter({hasText:name})).toHaveCount(1)
+ }
+ await page.keyboard.press('Control+k')
+ await expect(search).toBeFocused()
+ await search.fill('sred')
+ await expect(titles).toHaveCount(1)
+ await expect(titles).toContainText('Srednji')
+ await search.clear()
+ for(const [name,count] of [['Čekaju snimak',3],['Sa snimkom',0],['Transkribovani',0],['Nedavno otvoreni',3],['Svi',3]]){
+ await btn(name).click()
+ await expect(btn(name)).toHaveAttribute('aria-pressed','true')
+ await expect(titles).toHaveCount(count)
+ }
+ console.log('PASS empty projects, search, five filters')
+ for(const name of ['Prvi','Srednji','Zadnji']){
+ await options(name).click()
+ await menu('Preimenuj projekat').click()
+ await dt.getByRole('textbox').fill(name+' 2')
+ await btn('Sačuvaj').click()
+ await expect(options(name+' 2')).toBeAttached()
+ }
+ await options('Prvi 2').click()
+ await menu('Premjesti u folder…').hover()
+ await menu('Zima').click()
+ await expect(page.locator('.sb-folder')).toContainText('Prvi 2')
+ await btn('Opcije foldera Zima').click()
+ await menu('Obriši folder').click()
+ await dt.getByRole('button',{name:'Obriši folder'}).click()
+ await expect(page.locator('.sb-folder')).toHaveCount(0)
+ await expect(titles).toHaveCount(3)
+ await options('Srednji 2').click()
+ await menu('Dupliciraj projekat').click()
+ await expect(page.getByRole('heading',{name:'Srednji 2 (kopija)'})).toBeVisible()
+ await btn('Projekti').click()
+ await expect(titles).toHaveCount(4)
+ for(const choice of ['Odustani','Obriši']){
+ await options('Srednji 2 (kopija)').click()
+ await menu('Obriši projekat').click()
+ await dt.getByRole('button',{name:choice}).click()
+ await expect(titles).toHaveCount(choice==='Obriši'?3:4)
+ }
+ console.log('PASS first/middle/last rename, move, folder delete retains projects, duplicate, cancel and confirm project deletion')
+ await btn('Postavke').click()
+ await label('Ime prikaza').fill('Provjera')
+ await label('Ime prikaza').press('Tab')
+ await label('Zadani jezik transkripcije').selectOption('hr')
+ await expect(btn('Tamna')).toBeDisabled()
+ await btn('Poslovi').click()
+ await expect(page.getByRole('heading',{name:'Poslovi'})).toBeVisible()
+ await btn('Modeli').click()
+ await expect(page.getByText('Faster-Whisper Medium',{exact:true})).toBeVisible({timeout:60000})
+ await btn('Profil').click()
+ await expect(label('Ime prikaza')).toHaveValue('Provjera')
+ await expect(label('Zadani jezik transkripcije')).toHaveValue('hr')
+ await btn('Nazad na početnu').first().click()
+ await expect(titles).toHaveCount(3)
+ await page.reload()
+ await expect(titles).toHaveCount(3)
+ expect(errors).toEqual([])
+ console.log('PASS settings navigation, profile persistence and reload')
+}finally{
+ await app.close()
+ await rm(scratch,{recursive:true,force:true,maxRetries:20,retryDelay:500})
+}

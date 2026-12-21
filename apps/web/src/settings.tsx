@@ -109,7 +109,7 @@ function Profile({ report }: { report: (s: string) => void }) {
         </Row>
         <Row label="Izgled" hint="Studio trenutno koristi tamnu temu.">
           <div className="seg" role="group" aria-label="Izgled">
-            <button aria-pressed="true">Tamna</button>
+            <button disabled aria-pressed="true">Tamna</button>
           </div>
         </Row>
         <Row label="Zadani jezik transkripcije">

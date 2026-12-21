@@ -1,11 +1,27 @@
 const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('studioDesktop', {
   folder: () => ipcRenderer.invoke('folder'),
-  updates: action => ipcRenderer.invoke('updates', action),
+  updates: (action) => ipcRenderer.invoke('updates', action),
   subscribe(listener) {
-    const handler = (_,command) => listener(command)
-    ipcRenderer.on('command',handler)
-    return () => ipcRenderer.removeListener('command',handler)
+    const handler = (_, command) => listener(command)
+    const shortcut = (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.repeat) return
+      const key = event.key.toLowerCase()
+      const command = key === 's' ? (event.shiftKey ? 'copy' : 'save')
+        : key === 'o' ? 'open' : key === ',' ? 'settings' : null
+      if (command) {
+        event.preventDefault()
+        listener(command)
+      }
+    }
+    window.addEventListener('keydown',shortcut,true)
+    ipcRenderer.on('command', handler)
+    return () => {
+      window.removeEventListener('keydown',shortcut,true)
+      ipcRenderer.removeListener('command', handler)
+    }
   },
-  state: dirty => ipcRenderer.send('dirty',dirty),
+  state: (dirty) => ipcRenderer.send('dirty', dirty),
+  recover: () => ipcRenderer.invoke('recover'),
+  snapshot: (draft) => ipcRenderer.invoke('snapshot',draft),
 })

@@ -14,7 +14,7 @@ const scratch = mkdtempSync(join(tmpdir(), 'reels-studio-'))
 const shots = process.env.STUDIO_SHOTS || scratch
 const env = {
   ...process.env,
-  PYTHONPATH: join(repo, 'apps', 'api'),
+  PYTHONPATH: process.env.REFERENCE_ROOT?join(process.env.REFERENCE_ROOT,'apps','api'):join(repo, 'apps', 'api'),
   REELS_STORAGE: join(scratch, 'data'),
   PYTHONUTF8: '1',
 }
@@ -76,6 +76,7 @@ try {
   if(!desktop)await page.goto(address)
   await expect(page.getByRole('list', { name: 'Svi projekti' })).toBeVisible()
   console.log('launchMs',performance.now()-launchTime)
+  if(process.env.MEASURE){await page.waitForTimeout(3500);console.log('editing')}
   await page.getByRole('list', { name: 'Svi projekti' }).getByText('Studio provjera').click()
   // The project opens straight in the editor with the captions panel (step 2).
   await expect(page.locator('.pe')).toBeVisible()
@@ -104,14 +105,112 @@ try {
   await expect(page.locator('.cs-block')).toHaveCount(3)
   await page.getByRole('button', { name: 'Poništi' }).first().click()
   await expect(page.locator('.cs-block')).toHaveCount(2)
+  if (process.env.EXTRA_CONTROLS) {
+    const button = name => page.getByRole('button', { name, exact: true }).first()
+    const blocks = page.locator('.cs-block')
+    await button('Ponovi').click()
+    await expect(blocks).toHaveCount(3)
+    await button('Poništi').click()
+    await expect(blocks).toHaveCount(2)
+    const search = page.getByLabel('Pretraži titlove')
+    for (const [text, count] of [['nema-123', 0], ['DOBRO', 1], ['', 2]]) {
+      await search.fill(text)
+      await expect(page.locator('.cs-card')).toHaveCount(count)
+      await expect(blocks).toHaveCount(2)
+    }
+    const zoom = page.getByLabel('Zoom timelinea')
+    const initial = await zoom.inputValue()
+    for (const [key, label, edge, next] of [['Home', 'Umanji timeline', '0', '1'], ['End', 'Uvećaj timeline', '14', '13']]) {
+      await zoom.press(key)
+      await button(label).click()
+      await expect(zoom).toHaveValue(edge)
+      await button(edge === '0' ? 'Uvećaj timeline' : 'Umanji timeline').click()
+      await expect(zoom).toHaveValue(next)
+    }
+    await zoom.fill(initial)
+    await button('Obriši titl 2').click()
+    await expect(blocks).toHaveCount(1)
+    await button('Poništi').click()
+    await expect(blocks).toHaveCount(2)
+    console.log('PASS redo search zoom delete')
+  }
   await page.screenshot({ path: join(shots, 'studio-captions.png') })
   if(process.env.MEASURE) await (await import('./measure.mjs')).sample(page,shots)
 
   // Style: apply a preset and switch to 9:16.
   await page.getByRole('button', { name: 'Postavke titlova' }).click()
+  if (process.env.STYLE_CONTROLS) {
+    for (const preset of await page.locator('.st-preset').all()) {
+      await preset.click()
+      await expect(preset).toHaveAttribute('aria-pressed', 'true')
+      console.log('preset', await preset.innerText())
+    }
+    await page.getByRole('button', { name: /Bold žuti/ }).click()
+    const pane = page.locator('.st-pane')
+    for (const tab of await page.locator('.st-tabs button').all()) {
+      await tab.click()
+      await expect(tab).toHaveAttribute('aria-selected', 'true')
+      await expect(pane).toHaveAttribute('aria-label', await tab.innerText())
+      for (const group of await pane.getByRole('radiogroup').all()) {
+        const items = group.getByRole('radio')
+        const current = await items.evaluateAll(list => list.findIndex(el => el.ariaChecked === 'true'))
+        for (const item of await items.all()) {
+          await item.click()
+          await expect(item).toHaveAttribute('aria-checked', 'true')
+        }
+        if (current >= 0) await items.nth(current).click()
+      }
+      for (const control of await pane.locator('.st-toggle').all()) {
+        const before = await control.getAttribute('aria-pressed')
+        await control.click()
+        await expect(control).toHaveAttribute('aria-pressed', String(before !== 'true'))
+        await control.click()
+        await expect(control).toHaveAttribute('aria-pressed', before)
+      }
+      for (const select of await pane.locator('select').all()) {
+        const before = await select.inputValue()
+        for (const value of await select.locator('option').evaluateAll(list => list.map(el => el.value))) {
+          await select.selectOption(value)
+          await expect(select).toHaveValue(value)
+          console.log('option', value)
+        }
+        await select.selectOption(before)
+      }
+      for (const slider of await pane.getByRole('slider').all()) {
+        const before = await slider.inputValue()
+        for (const key of ['Home', 'End']) {
+          await slider.press(key)
+          await expect(slider).toHaveValue(await slider.getAttribute(key === 'Home' ? 'min' : 'max'))
+        }
+        await slider.fill(before)
+        await expect(slider).toHaveValue(before)
+        console.log('slider', await slider.getAttribute('aria-label'))
+      }
+      for (const field of await pane.locator('.st-color').all()) {
+        const input = field.locator('input')
+        const before = await input.inputValue()
+        await input.fill('#123abc')
+        await expect(field.locator('code')).toHaveText('#123abc')
+        await input.fill(before)
+        await expect(field.locator('code')).toHaveText(before)
+        console.log('color', await input.getAttribute('aria-label'))
+      }
+    }
+    console.log('PASS caption style controls')
+  }
   await page.getByRole('button', { name: /Bold žuti/ }).click()
   await page.getByRole('tab', { name: 'Video' }).click()
   await page.getByLabel('Format').selectOption('9:16')
+  if (process.env.EXTRA_CONTROLS) {
+    const mode = page.getByLabel('Popuna')
+    for (const value of ['blur', 'color', 'crop']) {
+      await mode.selectOption(value)
+      await expect(mode).toHaveValue(value)
+      await expect(page.getByText(/Horizontalni kadar/)).toHaveCount(value === 'crop' ? 1 : 0)
+      await expect(page.getByText('Boja pozadine', {exact:true})).toHaveCount(value === 'color' ? 1 : 0)
+    }
+    console.log('PASS background modes')
+  }
   await expect(page.locator('.pe-save.saved')).toBeVisible({ timeout: 10000 })
   await page.screenshot({ path: join(shots, 'studio-style.png') })
 
@@ -126,6 +225,26 @@ try {
   if (exp.meta.width !== 1080 || exp.meta.height !== 1920 || Math.abs(exp.meta.duration - 8) > 0.2)
     throw Error('Unexpected export ' + JSON.stringify(exp.meta))
   await page.screenshot({ path: join(shots, 'studio-export.png') })
+  if(process.env.ALL_PRESETS){
+    for(const [quality,preview] of [['preview',false],['high',false],['preview',true]]){
+      const prior=(await project()).export
+      if(!preview)await page.locator('.cs-style select').selectOption(quality)
+      await page.getByRole('button',{name:preview?'Testni preview prvih 5 s':'Renderuj video',exact:true}).click()
+      await expect(page.locator('.cs-export')).toHaveCount(prior.length+1,{timeout:90000})
+      const all=(await project()).export
+      expect(all.length).toBe(prior.length+1)
+      const result=all.find(e=>!prior.some(old=>old.id===e.id))
+      expect(result.quality).toBe(quality)
+      const path=join(env.REELS_STORAGE,'projects',p.id,'exports',result.file)
+      const streams=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-of','json',path])).streams
+      const v=streams.find(s=>s.codec_type==='video'),a=streams.find(s=>s.codec_type==='audio')
+      expect([v.width,v.height,v.avg_frame_rate,v.codec_name,a.codec_name]).toEqual([1080,1920,'25/1','h264','aac'])
+      expect(Math.abs(Number(v.duration)-(preview?5:8))).toBeLessThan(.12)
+      expect(Math.abs(v.duration-a.duration)).toBeLessThan(.12)
+      execFileSync('ffmpeg',['-v','error','-xerror','-i',path,'-f','null','-'])
+      console.log('PASS preset',quality,preview?'preview':'final',v.duration,a.duration)
+    }
+  }
   if (errors.length) throw Error(errors.join('\n'))
   console.log('PASS caption studio: list, karaoke preview, word edit autosave, split/undo, preset, 9:16 MP4 render')
 } finally {

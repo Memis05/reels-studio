@@ -2,6 +2,18 @@
 
 Lokalni video studio za Windows 11 sa interfejsom na bosanskom. Učitajte snimak, uredite ili uvezite SRT, napravite vertikalne isječke i izvezite H.264/AAC MP4. Aplikacija čuva projekte na računaru.
 
+## Desktop izdanje 0.1.2 za lokalno testiranje
+
+Na Windowsu x64 pokrenite nepotpisani `output/distribution/Reels-Studio-AI-0.1.2-win-x64.exe` iz provjerenog lokalnog builda. Izaberite folder i otvorite Reels Studio AI iz Start menija. Ne zaobilazite sistemska upozorenja. Za macOS još nema provjerenog instalera.
+
+Ctrl+O bira snimak. Kreirajte projekat, uvezite SRT ili u postavkama modela odaberite Faster Whisper i pokrenite preuzimanje tek nakon provjere potrebnog prostora i licence. Preuzimanje se povezuje s Hugging Faceom. Težine nisu uključene u instalaciju. Ako ubrzanje nije dostupno, odaberite CPU. Lokalno uređivanje, postojeći modeli i izvoz ne zahtijevaju prijavu. Bez mreže nema novih modela, mrežne analize ni provjere izdanja.
+
+Opcionalni Codex koristi zasebno instaliran službeni CLI i vlastitu prijavu. Prije odobrenja provjerite vremenski označen tekst koji šaljete vanjskom servisu i moguće troškove prema planu. Video i zvuk ostaju lokalno. Ne upisujte ključeve u repozitorij.
+
+Ctrl+S sprema, Ctrl+Shift+S pravi kopiju. Prije nadogradnje zatvorite aplikaciju i sačuvajte cijeli `%LOCALAPPDATA%\ReelsStudioAI` ili `~/ReelsStudioAI` ako LOCALAPPDATA nije postavljen. Kod problema s izvozom provjerite slobodan prostor, dozvole i izvorni snimak. Privremene datoteke možete očistiti u Postavke → Sistem. Poslije prekida pregledajte ponuđene izmjene prije vraćanja ili odbacivanja.
+
+Za razvoj pratite [upute za build, arhitekturu i povratak verzije](docs/DESKTOP_RELEASE.md), zatim pokrenite `npm.cmd run desktop --prefix apps/web`. Doprinos pripremite na zasebnoj grani s regresijskim testom i ažuriranom [QA matricom](docs/qa/QA_REPORT.md). U Git ne dodajte modele, medije, baze ili tajne. Prije distribucije riješiti [licence i atribucije](docs/THIRD_PARTY_NOTICES.md).
+
 ## Pokretanje
 
 U PowerShellu, iz korijena repozitorija:
