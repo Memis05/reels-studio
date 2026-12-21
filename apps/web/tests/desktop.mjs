@@ -2,6 +2,19 @@ import { _electron, expect } from '@playwright/test'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
+export async function saveDownload(app, link, path) {
+  await app.evaluate(({session}, target) => {
+    globalThis.qaDownloadState = 'waiting'
+    session.defaultSession.once('will-download', (_, item) => {
+      item.setSavePath(target)
+      item.once('done', (_, state) => { globalThis.qaDownloadState = state })
+    })
+  }, path)
+  await link.click()
+  await expect.poll(() => app.evaluate(() => globalThis.qaDownloadState), {
+    timeout: 30000,
+  }).toBe('completed')
+}
 export async function launch(repo, scratch, env) {
   const packaged = process.env.DESKTOP !== 'dev'
   const executablePath = packaged ? process.env.DESKTOP : undefined

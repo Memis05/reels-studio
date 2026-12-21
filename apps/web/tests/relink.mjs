@@ -36,9 +36,17 @@ try {
       async (id) => await (await fetch('/api/projects/' + id)).json(),
       id,
     )
-  await page.locator('.drop input').setInputFiles(file)
+  const dataTransfer=await page.evaluateHandle(buffer=>{
+    const data=new DataTransfer()
+    data.items.add(new File([Uint8Array.from(atob(buffer),c=>c.charCodeAt(0))],'Prvi čaj.mp4',{type:'video/mp4'}))
+    return data
+  },readFileSync(file).toString('base64'))
+  await page.locator('.drop').dispatchEvent('dragover',{dataTransfer})
+  await page.locator('.drop').dispatchEvent('drop',{dataTransfer})
   await expect(page.locator('.pe')).toBeVisible({ timeout: 20000 })
   const p = await project()
+  expect(p.media.name).toBe('Prvi čaj.mp4')
+  console.log('PASS empty project dragover and drop')
   const folder = join(env.REELS_STORAGE, 'projects', id)
   const path = join(folder, p.media.file)
   expect(dirname(path)).toBe(folder)

@@ -3,6 +3,37 @@ import pytest
 from studio import db, jobs, verified_model
 
 
+def test_library_delete_while_decoding(client, movie, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from studio import catalog
+
+    item = client.post("/api/catalog?name=intro.mp4&kind=intro", content=movie.read_bytes()).json()
+    iid = item["id"]
+    source = catalog.find(iid)[1]
+    decoding, deleting = Event(), Event()
+    run = catalog.media.run
+
+    def decode(args):
+        decoding.set()
+        assert deleting.wait(5)
+        return run(args)
+
+    def delete():
+        deleting.set()
+        return catalog.remove(iid)
+
+    monkeypatch.setattr(catalog.media, "run", decode)
+    with ThreadPoolExecutor(2) as pool:
+        frame = pool.submit(catalog.thumbnail, iid)
+        assert decoding.wait(5)
+        removed = pool.submit(delete)
+        assert removed.result(timeout=20)["deleted"]
+        assert frame.result().body.startswith(bytes.fromhex("ffd8"))
+    assert not source.exists()
+    assert not (catalog.folder() / (iid + ".jpg")).exists()
+
+
 def test_cache_relink(client, project, movie):
     pid = project.split("/")[-1]
     meta = client.get(project).json()["media"]

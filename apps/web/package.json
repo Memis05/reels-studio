@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "desktop": "npm run build && electron desktop",
-    "package": "npm run build && node tests/package.mjs",
-    "unpacked": "npm run build && node tests/package.mjs --dir",
+    "package": "tsc --noEmit && node tests/package.mjs",
+    "unpacked": "tsc --noEmit && node tests/package.mjs --dir",
     "qa": "node tests/studio-smoke.mjs && node tests/windows-smoke.mjs",
     "build": "tsc --noEmit && vite build",
     "dev": "vite --host 127.0.0.1"

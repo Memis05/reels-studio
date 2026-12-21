@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, readdirSync, writeFileSync } from 'node:fs'
+import { createReadStream, existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
@@ -15,6 +15,12 @@ if (
 run(join(root, '.venv', win ? 'Scripts/python.exe' : 'bin/python3'), [
   join(root, 'scripts/stage-desktop.py'),
 ])
+// Compile into the fresh runtime, never copy a potentially stale web dist tree.
+const renderer = join(root, 'output/desktop/runtime/apps/web/dist')
+if (existsSync(renderer)) throw Error('Expected an empty renderer staging path')
+const { build: buildRenderer } = await import('vite')
+await buildRenderer({ build: { outDir: renderer, emptyOutDir: false } })
+if (!existsSync(join(renderer, 'index.html'))) throw Error('Renderer missing')
 const { build, Platform } = await import('electron-builder')
 const target = win ? Platform.WINDOWS : Platform.MAC
 const config = {

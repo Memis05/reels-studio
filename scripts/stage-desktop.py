@@ -98,7 +98,6 @@ for env in (".venv", ".workers/faster"):
 
 for path in (
     "apps/api/studio",
-    "apps/web/dist",
     "CaptionForge/Blinker-Bold.ttf",
     "ReelsPipeline/helpers/outro.mp4",
     "ReelsPipeline/helpers/gradient.png",

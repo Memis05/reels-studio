@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { once } from 'node:events'
 import net from 'node:net'
-import {launch,stopServer,verifyOutput} from './desktop.mjs'
+import {launch,stopServer,verifyOutput,saveDownload} from './desktop.mjs'
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url))
 const scratch = mkdtempSync(join(tmpdir(), 'reels-studio-'))
@@ -87,6 +87,133 @@ try {
   // Seek into word 2 via its chip: karaoke overlay shows the group with the highlighted word.
   await page.getByRole('button', { name: 'došli', exact: true }).click()
   await expect(page.locator('.cs-caption')).toContainText('Dobro došli u')
+  if (process.env.DRAG_CASES) {
+    const clock = ()=>page.locator('video').first().evaluate(v=>v.currentTime)
+    const slider = page.getByLabel('Zoom timelinea')
+    const scroll = page.locator('.cs-scroll')
+    const zoom = Number(await slider.inputValue())
+    const ruler = await scroll.boundingBox()
+    const x = ruler.x+ruler.width/2
+    const drag = async (left,y,dx)=>{
+      await page.mouse.move(left,y)
+      await page.mouse.down()
+      await page.mouse.move(left+dx,y,{steps:8})
+      await page.mouse.up()
+    }
+    const time=await clock()
+    const y = async selector=>{
+      const box=await page.locator(selector).first().boundingBox()
+      return box.y+box.height/2
+    }
+    await drag(x+22,await y('.cs-ruler'),72)
+    await expect.poll(clock).toBeGreaterThan(time+.1)
+    await page.mouse.click(x+155,await y('.cs-track.film'))
+    await expect.poll(clock).toBeGreaterThan(time+.3)
+    const later=await clock()
+    await page.mouse.click(x-90,await y('.cs-track.audio'))
+    await expect.poll(clock).toBeLessThan(later)
+    await page.keyboard.down('Control')
+    const ratio = await page.evaluate(()=>window.devicePixelRatio)
+    await page.mouse.wheel(0,-120)
+    await page.keyboard.up('Control')
+    await expect(slider).toHaveValue(String(zoom+1))
+    expect(await page.evaluate(()=>window.devicePixelRatio)).toBe(ratio)
+    await scroll.evaluate(el=>{el.scrollLeft=90})
+    await expect.poll(()=>scroll.evaluate(el=>el.scrollLeft)).toBe(90)
+    await scroll.evaluate(el=>{el.scrollLeft=0})
+    await expect.poll(()=>scroll.evaluate(el=>el.scrollLeft)).toBe(0)
+    console.log('PASS horizontal timeline scroll')
+    await slider.fill(String(zoom))
+    await page.getByRole('button',{name:'došli',exact:true}).click()
+    await expect.poll(clock).toBeCloseTo(time,2)
+    const block=page.locator('.cs-block').first()
+    const geom=()=>block.evaluate(el=>[parseFloat(el.style.left),parseFloat(el.style.width)])
+    const initial=await geom()
+    for(const kind of ['.l','.r','move']){
+      const grip=kind==='move'?block:block.locator('.h'+kind)
+      const b=await grip.boundingBox()
+      await drag(b.x+b.width/2,b.y+b.height/2,kind==='.r'?-25:25)
+      await expect.poll(geom).not.toEqual(initial)
+      const current=await geom()
+      if(kind==='move')expect(current[1]).toBeCloseTo(initial[1],1)
+      else expect(current[1]).toBeLessThan(initial[1])
+      await page.locator('.cs-tools').getByRole('button',{name:'Poništi'}).click()
+      await expect.poll(geom).toEqual(initial)
+      await page.locator('.cs-tools').getByRole('button',{name:'Ponovi'}).click()
+      await expect.poll(geom).toEqual(current)
+      await page.locator('.cs-tools').getByRole('button',{name:'Poništi'}).click()
+      await expect.poll(geom).toEqual(initial)
+    }
+    console.log('PASS ruler audio film wheel caption move trim toolbar history')
+    const text=page.locator('.cs-caption')
+    const position=()=>text.evaluate(el=>parseFloat(el.style.top))
+    const old=await position()
+    const rect=await text.boundingBox()
+    const left=rect.x+rect.width/2, top=rect.y+rect.height/2
+    await page.mouse.move(left,top)
+    await page.mouse.down()
+    await page.mouse.move(left,top-30,{steps:5})
+    await page.mouse.up()
+    await expect.poll(position).toBeLessThan(old-15)
+    const timing=page.locator('.cs-card').first().locator('.cs-times input')
+    await timing.first().click()
+    await expect(timing.first()).toBeFocused()
+    await timing.first().fill('0.15')
+    await timing.last().fill('1.75')
+    await expect(timing.first()).toHaveValue('0.15')
+    await expect(timing.last()).toHaveValue('1.75')
+    // Restore the exact word boundaries instead of rescaling rounded times.
+    await page.locator('.cs-tools').getByRole('button',{name:'Poništi'}).click()
+    await page.locator('.cs-tools').getByRole('button',{name:'Poništi'}).click()
+    await expect(timing.first()).toHaveValue('0')
+    await expect(timing.last()).toHaveValue('2')
+    await page.getByRole('button',{name:'Cijeli ekran',exact:true}).click()
+    const fullscreen=()=>page.evaluate(()=>Boolean(document.fullscreenElement))
+    await expect.poll(fullscreen).toBe(true)
+    await page.evaluate(()=>document.exitFullscreen())
+    await expect.poll(fullscreen).toBe(false)
+    console.log('PASS caption position timing and fullscreen')
+  }
+  if (process.env.KEY_CASES) {
+    const key = k=>page.keyboard.press(k)
+    const clock = ()=>page.locator('video').first().evaluate(v=>v.currentTime)
+    const count = n=>expect(page.locator('.cs-block')).toHaveCount(n)
+    const tool = name=>page.locator('.cs-tools').getByRole('button',{name,exact:true})
+    const original=await clock()
+    await key('ArrowRight')
+    await expect.poll(clock).toBeCloseTo(original+.04,2)
+    await key('ArrowLeft')
+    await expect.poll(clock).toBeCloseTo(original,2)
+    await key('s')
+    await count(3)
+    for (const [action,n] of [['Control+z',2],['Control+y',3],['Control+z',2],['Control+Shift+z',3],['Control+z',2]]) {
+      await key(action)
+      await count(n)
+    }
+    await page.locator('.cs-card').first().click()
+    await tool('Spoji').click()
+    await count(1)
+    await expect(page.getByLabel('Tekst titla 1',{exact:true})).toHaveValue('Dobro došli u studio Ovo je drugi titl')
+    await key('Control+z')
+    await count(2)
+    await key('Shift+ArrowRight')
+    await expect.poll(clock).toBeGreaterThanOrEqual(5)
+    await tool('Dodaj titl').click()
+    await count(3)
+    await tool('Obriši').click()
+    await count(2)
+    await tool('Dodaj titl').click()
+    await count(3)
+    await key('Delete')
+    await count(2)
+    await page.locator('.cs-card').first().click()
+    await page.getByRole('button',{name:'studio',exact:true}).dblclick()
+    await page.locator('.cs-chip-input').fill('Privremeno')
+    await page.locator('.cs-chip-input').press('Escape')
+    await expect(page.getByLabel('Tekst titla 1',{exact:true})).toHaveValue('Dobro došli u studio')
+    await page.getByRole('button',{name:'došli',exact:true}).click()
+    console.log('PASS keyboard timing undo redo merge delete and cancel word')
+  }
   if (process.env.CHECK_OVERLAY) {
     const toggle = page.getByRole('button', {name:'Tačan render previewa'})
     const exact = page.locator('img.cs-exact')
@@ -175,6 +302,14 @@ try {
         for (const item of await items.all()) {
           await item.click()
           await expect(item).toHaveAttribute('aria-checked', 'true')
+          const pill=pane.getByLabel('Tekst u piluli',{exact:true})
+          if(await pill.count()){
+            const original=await pill.inputValue()
+            await pill.fill('#123abc')
+            await expect(pill).toHaveValue('#123abc')
+            await pill.fill(original)
+            console.log('PASS pill text color')
+          }
         }
         if (current >= 0) await items.nth(current).click()
       }
@@ -214,6 +349,17 @@ try {
         console.log('color', await input.getAttribute('aria-label'))
       }
     }
+    await page.getByRole('tab',{name:'SRT'}).click()
+    const limit=page.getByLabel('Najviše riječi po titlu')
+    const initialLimit=await limit.inputValue()
+    const initialCount=await page.locator('.cs-block').count()
+    await limit.press('Home')
+    await page.getByRole('button',{name:'Preformatiraj titlove'}).click()
+    await expect.poll(()=>page.locator('.cs-block').count()).toBeGreaterThan(initialCount)
+    await page.locator('.cs-tools').getByRole('button',{name:'Poništi'}).click()
+    await expect(page.locator('.cs-block')).toHaveCount(initialCount)
+    await limit.fill(initialLimit)
+    console.log('PASS word regroup and undo')
     console.log('PASS caption style controls')
   }
   await page.getByRole('button', { name: /Bold žuti/ }).click()
@@ -226,6 +372,13 @@ try {
       await expect(mode).toHaveValue(value)
       await expect(page.getByText(/Horizontalni kadar/)).toHaveCount(value === 'crop' ? 1 : 0)
       await expect(page.getByText('Boja pozadine', {exact:true})).toHaveCount(value === 'color' ? 1 : 0)
+      if(value==='color'){
+        const color=page.getByLabel('Boja pozadine',{exact:true})
+        const original=await color.inputValue()
+        await color.fill('#123abc')
+        await expect(color).toHaveValue('#123abc')
+        await color.fill(original)
+      }
     }
     console.log('PASS background modes')
   }
@@ -234,6 +387,12 @@ try {
 
   // Render the final MP4 with captions.
   await page.getByRole('button', { name: 'Download', exact: true }).click()
+  if(desktop && process.env.STYLE_CONTROLS){
+    const quality=page.locator('.cs-style select')
+    await quality.selectOption('high')
+    await quality.selectOption('standard')
+    await expect(quality).toHaveValue('standard')
+  }
   const render = performance.now()
   await page.getByRole('button', { name: 'Renderuj video' }).click()
   await expect(page.locator('.cs-export')).toHaveCount(1, { timeout: 180000 })
@@ -243,6 +402,28 @@ try {
   if (exp.meta.width !== 1080 || exp.meta.height !== 1920 || Math.abs(exp.meta.duration - 8) > 0.2)
     throw Error('Unexpected export ' + JSON.stringify(exp.meta))
   await page.screenshot({ path: join(shots, 'studio-export.png') })
+  if(desktop && process.env.STYLE_CONTROLS){
+    const media=page.locator('.cs-export video')
+    await media.evaluate(v=>v.play())
+    await expect.poll(()=>media.evaluate(v=>v.currentTime)).toBeGreaterThan(0)
+    await media.evaluate(v=>v.pause())
+    for(const ext of ['SRT','MP4']){
+      const path=join(scratch,'copy.'+ext.toLowerCase())
+      await saveDownload(browser,page.locator('.cs-links').getByRole('link',{name:ext,exact:true}),path)
+      await expect.poll(()=>existsSync(path)).toBe(true)
+      if(ext==='SRT')expect(readFileSync(path,'utf8')).toContain('-->')
+      else execFileSync('ffmpeg',['-v','error','-xerror','-i',path,'-f','null','-'])
+    }
+    console.log('PASS standard choice playback and both studio downloads')
+    if (process.env.REVEAL_CASE) {
+      const folder=page.waitForResponse(r=>r.url().endsWith('/folder')&&r.request().method()==='POST')
+      await page.getByRole('button',{name:'Otvori folder'}).click()
+      const response=await folder
+      expect(response.ok()).toBe(true)
+      expect((await response.json()).opened).toBe(true)
+      console.log('PASS export folder launch acknowledged by OS')
+    }
+  }
   if(process.env.ALL_PRESETS){
     for(const [quality,preview] of [['preview',false],['high',false],['preview',true]]){
       const prior=(await project()).export

@@ -7,7 +7,7 @@ import { resolve, join, dirname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { once } from 'node:events'
 import net from 'node:net'
-import {launch,stopServer} from './desktop.mjs'
+import {launch,stopServer,saveDownload} from './desktop.mjs'
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url))
 const scratch = mkdtempSync(join(tmpdir(), 'reels-browser-'))
@@ -87,6 +87,14 @@ try {
   const errors = desktop?.errors??[]
   page.on('pageerror', (e) => errors.push(e.message))
   const btn = (name) => page.getByRole('button', { name, exact: true })
+  async function dragX(locator, offset) {
+    const box = await locator.boundingBox()
+    const x = box.x + box.width / 2, y = box.y + box.height / 2
+    await page.mouse.move(x,y)
+    await page.mouse.down()
+    await page.mouse.move(x+offset,y,{steps:6})
+    await page.mouse.up()
+  }
   const label = (name) => page.getByLabel(name, { exact: true })
   // Rail buttons toggle their panel; open it only if it is not open yet.
   const step = async (name) => {
@@ -109,6 +117,18 @@ try {
   // New project editor: no subtitles yet, so step 1 (generate) opens first.
   await expect(page.locator('.sb-modules')).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'Jezik', exact: true })).toHaveValue('bs')
+  if(process.env.PUBLISH_CASES){
+    await step('2 · Titlovi')
+    await btn('Auto titlovanje').click()
+    await expect(label('Jezik')).toBeVisible()
+    await step('2 · Titlovi')
+    await btn('Dodaj titl ručno').click()
+    await expect(label('Tekst titla 1')).toHaveValue('Novi titl')
+    await btn('Poništi').first().click()
+    await expect(btn('Auto titlovanje')).toBeVisible()
+    await step('1 · Generiši titlove')
+    console.log('PASS empty caption buttons and undo')
+  }
   if (process.env.GALLERY_CASES) {
     const language = label('Jezik')
     for (const value of ['hr','sr','auto','en','bs']) {
@@ -132,6 +152,22 @@ try {
   await expect(page.getByRole('radio', { name: /OpenAI Whisper/ })).toHaveAttribute('aria-checked', 'true')
   await page.getByRole('radio', { name: 'Odabrani raspon' }).click()
   await expect(page.locator('.pe-range-box')).toBeVisible()
+  if(process.env.TRIM_CASES){
+    const range = page.locator('.pe-range-box')
+    const input = page.locator('.pe-range input')
+    await input.first().fill('1')
+    await input.last().fill('2')
+    await dragX(label('Početak raspona'),-40)
+    await expect.poll(async()=>Number(await input.first().inputValue())).toBeLessThan(1)
+    await dragX(label('Kraj raspona'),40)
+    await expect.poll(async()=>Number(await input.last().inputValue())).toBeGreaterThan(2)
+    const before=Number(await input.first().inputValue())
+    await dragX(range,30)
+    await expect.poll(async()=>Number(await input.first().inputValue())).toBeGreaterThan(before)
+    await page.getByRole('radio',{name:'Cijeli video'}).click()
+    await expect(range).toHaveCount(0)
+    console.log('PASS range handles and move')
+  }
   await step('Postavke titlova')
   await page.getByRole('tab', { name: 'SRT' }).click()
   await label('Uvezi SRT').setInputFiles({
@@ -153,11 +189,10 @@ try {
     return [p.transcript.find(t=>t.id==='edited')?.segments[0].text,draft===null]
   }),{timeout:10000}).toEqual(['Čuvaj izvorni snimak.',true])
   await step('Postavke titlova')
-  if(desktop)await browser.evaluate(({session},folder)=>{
-    session.defaultSession.once('will-download',(_,item)=>item.setSavePath(folder+'/'+item.getFilename()))
-  },scratch)
   const download = desktop?null:page.waitForEvent('download')
-  await page.getByRole('link', { name: 'SRT', exact: true }).click()
+  const srtLink=page.getByRole('link', { name: 'SRT', exact: true })
+  if(desktop)await saveDownload(browser,srtLink,join(scratch,'titlovi.srt'))
+  else await srtLink.click()
   if(desktop){
     const {readFileSync}=await import('node:fs')
     await expect.poll(()=>existsSync(join(scratch,'titlovi.srt'))&&readFileSync(join(scratch,'titlovi.srt'),'utf8')).toContain('-->')
@@ -182,7 +217,23 @@ with db.tx(True) as c:
   await step('2 · Titlovi')
   await expect(page.locator('.pe-inline-ai .d-add')).toHaveText('cijeli ')
   await expect(page.locator('.cs-block.ai')).toHaveCount(1)
-  await btn('Prihvati sve').click()
+  await btn('Samo s prijedlogom').click()
+  await expect(page.locator('.cs-card')).toHaveCount(1)
+  await page.locator('.pe-inline-ai .pe-time').click()
+  await expect.poll(()=>page.locator('.pe-stage video').first().evaluate(v=>v.currentTime)).toBeCloseTo(3,1)
+  await btn('Prikaži sve').click()
+  await expect(page.locator('.cs-card')).toHaveCount(2)
+  if(process.env.PUBLISH_CASES){
+    await step('3 · AI dorada')
+    await page.locator('.pe-proposals .pe-time').click()
+    page.once('dialog',d=>d.dismiss())
+    await btn('Odbaci sve').click()
+    await expect(page.locator('.pe-proposals li')).toHaveCount(1)
+    await btn('Prihvati sve').click()
+    await expect(page.locator('.pe-proposals')).toHaveCount(0)
+    await step('2 · Titlovi')
+    console.log('PASS proposal time cancel bulk reject and accept')
+  }else await btn('Prihvati sve').click()
   await expect(label('Tekst titla 2')).toHaveValue('Sačuvajte cijeli sadržaj.')
   await expect(page.locator('.pe-inline-ai')).toHaveCount(0)
   console.log('PASS AI improvements shown on captions and timeline, bulk approve')
@@ -202,6 +253,28 @@ with db.tx(True) as c:
   )
   await page.reload()
   await step('3 · AI dorada')
+  if (process.env.PUBLISH_CASES) {
+    const model=label('Codex model')
+    await page.locator('.model-picker').locator('option:not([value=""]),small').first().waitFor({state:'attached'})
+    await expect.poll(()=>page.locator('.model-picker select').first().locator('option').count().then(async count=>count>1||Boolean(await page.locator('.model-picker small').count())),{timeout:30000}).toBe(true)
+    if(await model.locator('option').count()>1){
+      for(const index of [1,0]){
+        const pending=page.waitForResponse(r=>r.url().endsWith('/ai')&&r.request().method()==='PUT')
+        await model.selectOption({index})
+        expect((await pending).ok()).toBe(true)
+        await expect(model).toHaveValue(await model.locator('option').nth(index).getAttribute('value'))
+      }
+      console.log('PASS project model and reset')
+    }
+    const effort=label('Reasoning effort')
+    for(const choice of ['high','low','']){
+      const pending=page.waitForResponse(r=>r.url().endsWith('/ai')&&r.request().method()==='PUT')
+      await effort.selectOption(choice)
+      expect((await pending).ok()).toBe(true)
+      await expect(effort).toHaveValue(choice)
+    }
+    console.log('PASS project effort and inheritance')
+  }
   await expect(page.getByRole('radio', { name: 'Odabrani titlovi' })).toBeVisible()
   if (process.env.GALLERY_CASES) {
     await page.getByRole('radio', {name:'Odabrani titlovi'}).click()
@@ -233,6 +306,14 @@ with db.tx(True) as c:
   await btn('Koristi').click()
   await step('2 · Titlovi')
   await expect(label('Tekst titla 2')).toHaveValue('Sačuvajte čitav sadržaj.')
+  if(process.env.PUBLISH_CASES){
+    await step('4 · Highlights i reels')
+    await btn('Generiši prijedloge').click()
+    await expect(label('Codex model')).toBeFocused()
+    await btn('Zatvori panel').click()
+    await expect(page.locator('.pe-panel')).toHaveCount(0)
+    console.log('PASS empty gallery focus and panel close')
+  }
   console.log('PASS step 3: model/scope UI, single reject, transcript version activation')
   // Exercise candidate review independently from the separately gated real Codex call.
   execFileSync(
@@ -251,6 +332,20 @@ with db.tx(True) as c:
   await page.reload()
   await step('4 · Highlights i reels')
   await expect(btn('Predloži highlights')).toBeDisabled()
+  if (process.env.PUBLISH_CASES) {
+    for(const choice of await page.getByRole('radiogroup',{name:'Dužina novih isječaka'}).getByRole('radio').all()){
+      await choice.click()
+      await expect(choice).toHaveAttribute('aria-checked','true')
+    }
+    if(await label('Do (s)').count())await page.getByText('Poništi',{exact:true}).click()
+    await btn('Označi raspon').click()
+    await label('Do (s)').fill('3')
+    await label('Od (s)').fill('1')
+    await expect(label('Od (s)')).toHaveValue('1')
+    await page.getByText('Poništi',{exact:true}).click()
+    await expect(btn('Označi raspon')).toBeVisible()
+    console.log('PASS lengths and manual range cancel')
+  }
   // Step 4 shows every suggestion as a card instead of the video stage; the panel only generates.
   await expect(page.locator('.pe-stage')).toBeHidden()
   await expect(page.locator('.pe-hcard')).toHaveCount(2)
@@ -377,12 +472,41 @@ with db.tx(True) as c:
     await expect(label('Zoom')).toHaveValue('4')
     await label('Primijeni predložak').selectOption({label:'Kadar 01'})
     await expect(label('Zoom')).toHaveValue('1')
+    await expect(label('Primijeni predložak')).toHaveValue('')
     console.log('PASS reel timing limits formats framing and reset')
   }
   // Extend the reel before the suggestion and shorten its end.
   await label('Početak reelsa (s)').fill('0.5')
   await label('Kraj reelsa (s)').fill('3.5')
   await expect(page.locator('.pe-reel-block')).toContainText('00:03')
+  if(process.env.TRIM_CASES){
+    const safe=btn('Sigurne zone')
+    const was=await safe.getAttribute('aria-pressed')
+    await safe.click()
+    await expect(page.locator('.pe-safe')).toHaveCount(was==='true'?0:1)
+    await safe.click()
+    await expect(safe).toHaveAttribute('aria-pressed',was)
+    const start=label('Početak reelsa (s)'), end=label('Kraj reelsa (s)')
+    const block=page.locator('.pe-reel-block')
+    for(const [locator,field,dx,prior] of [[block.locator('.h.l'),start,36,'0.5'],[block.locator('.h.r'),end,-36,'3.5'],[block,start,36,'0.5']]){
+      await dragX(locator,dx)
+      await expect(field).not.toHaveValue(prior)
+      const changed=await field.inputValue()
+      await btn('Poništi').first().click()
+      await expect(field).toHaveValue(prior)
+      await btn('Ponovi').first().click()
+      await expect(field).toHaveValue(changed)
+      await btn('Poništi').first().click()
+      await expect(field).toHaveValue(prior)
+    }
+    await page.locator('.cs-tools').getByRole('button',{name:'Naslov'}).click()
+    await expect(page.locator('.pe-lblock')).toHaveCount(1)
+    await page.locator('.cs-tools').getByRole('button',{name:'Obriši'}).click()
+    await expect(page.locator('.pe-lblock')).toHaveCount(0)
+    await btn('Reels: Isječak').click()
+    await expect(label('Horizontalni kadar')).toBeVisible()
+    console.log('PASS reel drag trim history guides and title')
+  }
   const canvasRGB = () =>
     page.getByLabel('Interaktivni video preview').evaluate((c) => {
       const a = c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data
@@ -390,6 +514,27 @@ with db.tx(True) as c:
     })
   // Drag the picture to pan the crop: right half (blue), then left half (red).
   const stage = await page.locator('.pe-reel-stage').boundingBox()
+  if(process.env.PUBLISH_CASES){
+    const engine=page.locator('video.engineVideo')
+    await expect.poll(()=>engine.evaluate(v=>v.readyState)).toBeGreaterThan(0)
+    await expect.poll(()=>engine.evaluate(v=>v.currentTime)).toBeCloseTo(1,1)
+    const scene=page.locator('.pe-reel-stage')
+    const position=label('Horizontalni kadar')
+    const original=await position.inputValue()
+    const x=stage.x+stage.width/2,y=stage.y+stage.height*.3
+    await page.mouse.move(x,y)
+    await page.mouse.down()
+    await page.mouse.move(x+20,y,{steps:4})
+    await expect(position).not.toHaveValue(original)
+    await scene.dispatchEvent('pointercancel',{pointerId:1,pointerType:'mouse'})
+    const stopped=await position.inputValue()
+    await page.mouse.move(x-35,y,{steps:4})
+    await page.mouse.up()
+    await expect(position).toHaveValue(stopped)
+    await btn('Poništi').first().click()
+    await expect(position).toHaveValue(original)
+    console.log('PASS reel metadata start and cancelled pointer')
+  }
   const pan = async (dx) => {
     await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height * 0.3)
     await page.mouse.down()
@@ -419,6 +564,13 @@ with db.tx(True) as c:
   await page.mouse.up()
   await expect.poll(async () => Number(await label('X').inputValue())).toBeGreaterThan(8)
   if (process.env.LAYER_CASES) {
+    const grip=entry.locator('.grip')
+    const startWidth=(await entry.boundingBox()).width
+    await dragX(grip,-16)
+    await expect.poll(async()=>(await entry.boundingBox()).width).toBeLessThan(startWidth-5)
+    await btn('Poništi').first().click()
+    await expect.poll(async()=>(await entry.boundingBox()).width).toBeCloseTo(startWidth,0)
+    console.log('PASS resize handle and undo')
     await btn('Dupliciraj layer').click()
     await expect(page.locator('.pe-lblock')).toHaveCount(2)
     await label('Sadržaj layera').fill('Kopija')
@@ -476,6 +628,20 @@ with db.tx(True) as c:
   await expect(page.locator('.pe-lblock')).toHaveCount(2)
   await btn('Pomjeri nazad Gradijent').click()
   await expect.poll(order).toEqual(['Titlovi', 'Montaža uživo', 'Gradijent', 'Video'])
+  if (process.env.TRIM_CASES) {
+    await btn('Pomjeri naprijed Gradijent').click()
+    await expect.poll(order).toEqual(['Titlovi', 'Gradijent', 'Montaža uživo', 'Video'])
+    const stack=page.locator('.pe-stack li[draggable=true]')
+    await stack.first().dragTo(stack.last())
+    await expect.poll(order).toEqual(['Titlovi', 'Montaža uživo', 'Gradijent', 'Video'])
+    const captions=page.getByRole('button',{name:/^(Sakrij|Prikaži) titlove$/})
+    const old=await captions.getAttribute('aria-label')
+    await captions.click()
+    await expect(captions).not.toHaveAttribute('aria-label',old)
+    await captions.click()
+    await expect(captions).toHaveAttribute('aria-label',old)
+    console.log('PASS drag reorder layers and caption visibility')
+  }
   await btn('Sakrij Gradijent').click()
   await expect(page.locator('.pe-stack li.muted')).toHaveCount(1)
   // "As rendered" view hides every frame and handle on the picture.
@@ -490,6 +656,52 @@ with db.tx(True) as c:
     .poll(() => page.locator('video.engineVideo').evaluate((v) => v.currentTime))
     .toBeGreaterThan(0.65)
   await btn('Pauza').click()
+  await expect(btn('Reprodukuj reels')).toBeVisible()
+  if(process.env.PUBLISH_CASES){
+    const media=page.locator('video.engineVideo')
+    const current=()=>media.evaluate(v=>v.currentTime)
+    const move=async t=>{
+      await media.evaluate((v,t)=>new Promise(resolve=>{
+        v.addEventListener('seeked',()=>resolve(true),{once:true})
+        v.currentTime=t
+      }),t)
+      await expect.poll(current).toBeCloseTo(t,2)
+    }
+    await move(1.5)
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(current).toBeCloseTo(1.54,2)
+    await page.keyboard.press('ArrowLeft')
+    await expect.poll(current).toBeCloseTo(1.5,2)
+    await btn('Od playheada').click()
+    await expect(label('Pojavljivanje (s)')).toHaveValue('1')
+    await move(2.5)
+    await btn('Do playheada').click()
+    await expect(label('Nestajanje (s)')).toHaveValue('2')
+    await btn('Cijeli reels').click()
+    await page.locator('.pe-stack-fixed .pe-layer-name').first().click()
+    await expect(page.locator('.pe-stack-fixed').first()).toHaveClass(/ on/)
+    await btn('Reels: Titlovi').click()
+    await btn('Preuzmi stil iz glavnog editora').click()
+    await expect(btn('Prikazani')).toBeVisible()
+    await btn('Reels: Layeri').click()
+    await btn('Slika / logo').click()
+    await expect(page.getByRole('tab',{name:'Outro'})).toBeVisible()
+    await btn('Reels: Layeri').click()
+    await page.locator('.pe-stack-fixed .pe-layer-name').last().click()
+    await expect(page.locator('.pe-stack-fixed').last()).toHaveClass(/ on/)
+    await btn('Reels: Isječak').click()
+    await expect(label('Početak reelsa (s)')).toBeVisible()
+    for(const [key,field,t,old] of [['Početak','Početak reelsa (s)',1.25,'0.5'],['Kraj','Kraj reelsa (s)',2.75,'3.5']]){
+      for(const control of [btn(key+' na playheadu'),page.locator('.cs-tools').getByRole('button',{name:key,exact:true})]){
+        await move(t)
+        await control.click()
+        await expect(label(field)).toHaveValue(String(t))
+        await btn('Poništi').first().click()
+        await expect(label(field)).toHaveValue(old)
+      }
+    }
+    console.log('PASS frame arrows playhead bounds stack library and caption style')
+  }
   mkdirSync(join(repo, 'output', 'playwright'), { recursive: true })
   await page.screenshot({
     path: join(repo, 'output', 'playwright', 'editor-windows.png'),
@@ -507,6 +719,30 @@ with db.tx(True) as c:
   await expect(page.locator('.pe-render video')).toHaveCount(2, { timeout: 90000 })
   await page.locator('.pe-render').first().getByRole('button', { name: 'TikTok' }).click()
   await expect(page.getByRole('link', { name: 'Objavi na TikTok' })).toHaveAttribute('href', /tiktok/)
+  if (process.env.ASSET_CASES) {
+    const item=page.locator('.pe-render').first()
+    for(const platform of await item.locator('.pe-platforms button').all()){
+      if(await platform.getAttribute('aria-pressed')==='true')await platform.click()
+      await platform.click()
+      await expect(platform).toHaveAttribute('aria-pressed','true')
+      await expect(item.locator('.pe-post a')).toHaveAttribute('href',/^https:\/\//)
+      await platform.click()
+      await expect(item.locator('.pe-post')).toHaveCount(0)
+    }
+    for(const ext of ['SRT','MP4']){
+      const target=join(scratch,'download.'+ext.toLowerCase())
+      await saveDownload(browser,item.getByRole('link',{name:ext,exact:true}),target)
+      await expect.poll(()=>existsSync(target)).toBe(true)
+      if(ext==='SRT')expect((await import('node:fs')).readFileSync(target,'utf8')).toContain('-->')
+      else execFileSync('ffmpeg',['-v','error','-xerror','-i',target,'-f','null','-'])
+    }
+    const quality=page.locator('.pe-panel select').first()
+    for(const value of ['preview','high','standard']){
+      await quality.selectOption(value,{timeout:5000})
+      await expect(quality).toHaveValue(value)
+    }
+    console.log('PASS local publish options SRT and MP4 links')
+  }
   const final = await page.locator('.pe-render video').first().getAttribute('src')
   const mp4 = join(scratch, 'result.mp4')
   const { writeFileSync } = await import('node:fs')
@@ -566,11 +802,188 @@ with db.tx(True) as c:
   await page.getByRole('tab', { name: 'Outro' }).click()
   await btn('Dodaj ReelsPipeline outro').click()
   await expect(page.locator('.pe-bumper')).toHaveText('Outro')
+  if (process.env.ASSET_CASES) {
+    await btn('Ukloni outro').click()
+    await expect(page.locator('.pe-bumper')).toHaveCount(0)
+    for(const tab of await page.locator('.pe-panel .st-tabs [role=tab]').all()){
+      await tab.click()
+      await expect(tab).toHaveAttribute('aria-selected','true')
+    }
+    await page.getByTitle('Odaberi intro iz biblioteke').click()
+    const upload=label('Dodaj u biblioteku: intro')
+    await upload.setInputFiles(fixture)
+    const add=page.getByRole('button',{name:/^Dodaj snimak/})
+    await add.click({timeout:12000})
+    await expect(page.locator('.pe-bumper')).toHaveText('Intro')
+    await btn('Ukloni intro').click()
+    await expect(page.locator('.pe-bumper')).toHaveCount(0)
+    const remove=page.getByRole('button',{name:/^Obriši iz biblioteke snimak/})
+    page.once('dialog',d=>d.dismiss())
+    await remove.click()
+    await expect(add).toHaveCount(1)
+    page.once('dialog',d=>d.accept())
+    await remove.click()
+    await expect(add).toHaveCount(0)
+    console.log('PASS asset tabs intro import attach remove delete')
+  }
   await expect(page.locator('.pe-save.saved')).toBeVisible({ timeout: 10000 })
   // The step rail leaves the reel editor and returns to the project steps.
   await btn('5 · Objava').click()
   await expect(page.getByRole('region', { name: 'Reels editor' })).toHaveCount(0)
   await expect(page.locator('.pe-reels')).toBeVisible()
+  if (desktop && process.env.PUBLISH_CASES) {
+    const item=page.locator('.pe-render').first()
+    const video=item.locator('video')
+    await video.evaluate(v=>v.play())
+    await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0)
+    await video.evaluate(v=>v.pause())
+    await browser.evaluate(({shell})=>{
+      globalThis.destinations=[]
+      shell.openExternal=async url=>{globalThis.destinations.push(url)}
+    })
+    await page.evaluate(()=>{
+      Object.defineProperty(navigator.clipboard,'writeText',{value:async text=>{window.qaText=text}})
+    })
+    for(const platform of ['Instagram','Facebook','TikTok','YouTube']){
+      const option=item.getByRole('button',{name:platform,exact:true})
+      await option.click()
+      await expect(option).toHaveAttribute('aria-pressed','true')
+      await expect(item.locator('pre')).not.toBeEmpty()
+      const expected=await item.locator('pre').textContent()
+      await page.evaluate(()=>{window.qaText=null})
+      await item.getByRole('button',{name:'Kopiraj tekst'}).click()
+      await expect.poll(()=>page.evaluate(()=>window.qaText)).toBe(expected)
+      const link=item.locator('.pe-post a')
+      const url=await link.getAttribute('href')
+      await link.click()
+      await expect.poll(()=>browser.evaluate(()=>globalThis.destinations.at(-1))).toBe(url)
+      await option.click()
+      await expect(item.locator('.pe-post')).toHaveCount(0)
+    }
+    expect(await browser.evaluate(()=>globalThis.destinations.length)).toBe(4)
+    await page.locator('.pe-reels .pe-icon').first().click()
+    await expect(page.getByRole('region',{name:'Reels editor'})).toBeVisible()
+    console.log('PASS video playback intercepted links and edit')
+    await btn('Nazad na highlights').click()
+    const block=page.locator('.pe-hblock').first()
+    const card=page.locator('.pe-hcard').first()
+    await block.hover()
+    await expect(card).toHaveClass(/hot/)
+    await page.mouse.move(0,0)
+    await expect(card).not.toHaveClass(/hot/)
+    await card.hover()
+    await expect(block).toHaveClass(/hot/)
+    await page.mouse.move(0,0)
+    await expect(block).not.toHaveClass(/hot/)
+    await block.click()
+    await page.mouse.move(0,0)
+    await expect(card).toHaveClass(/hot/)
+    await page.locator('.pe-cblock').first().dblclick()
+    await expect(btn('Nazad na highlights')).toBeVisible()
+    await btn('Zatvori panel').click()
+    await expect(page.locator('.pe-panel')).toHaveCount(0)
+    await page.getByTitle('Intro, outro i overlay iz biblioteke').click()
+    await expect(page.getByRole('tab',{name:'Outro'})).toBeVisible()
+    console.log('PASS linked gallery hover focus double click panel and library')
+    await page.locator('.cs-tools').getByRole('button',{name:'Naslov'}).click()
+    const titleLayer=page.locator('.pe-lblock.selected')
+    await expect(titleLayer).toHaveCount(1)
+    for(const [node,offset,prop] of [[titleLayer.locator('.h.l'),15,'left'],[titleLayer.locator('.h.r'),-15,'width'],[titleLayer,-8,'left']]){
+      const read=()=>titleLayer.evaluate((el,k)=>el.style[k],prop)
+      await node.evaluate(el=>el.scrollIntoView({block:'center',inline:'center',behavior:'instant'}))
+      await expect(node).toBeInViewport()
+      console.log('layer handle',prop,offset,await node.boundingBox())
+      const before=await read()
+      await dragX(node,offset)
+      await expect.poll(read).not.toBe(before)
+    }
+    await page.keyboard.press('Delete')
+    await expect(page.locator('.pe-lblock.t-title')).toHaveCount(0)
+    console.log('PASS layer handles move and keyboard delete')
+    await btn('Nazad na highlights').click()
+    if(await btn('Označi raspon').count())await btn('Označi raspon').click()
+    await label('Do (s)').fill('2')
+    await btn('Napravi reels od raspona').click()
+    await expect(label('Kraj reelsa (s)')).toHaveValue('2')
+    await btn('Generiši reels').click()
+    await expect(page.locator('.pe-reels li')).toHaveCount(2)
+    await expect(page.locator('.pe-render')).toHaveCount(3,{timeout:90000})
+    await btn('Generiši sve (2)').click()
+    await expect(page.locator('.pe-render')).toHaveCount(5,{timeout:120000})
+    console.log('PASS manual reel single and batch render')
+    execFileSync(py,['-c',`from studio import db
+import sys
+with db.tx(True) as c:
+ import time
+ c.execute("INSERT INTO jobs(id,project,kind,args,status,created,log) VALUES(?,?,?,?,?,?,?)", (db.uid(),sys.argv[1],"review","{}","done",time.time(),"[reasoning] **Probni zapis** Provjera prikaza"))
+ db.put(c,sys.argv[1],"revision",dict(id="r3",segment=1,start=0,end=3,original="Čuvaj izvorni snimak.",proposed="Sačuvaj izvorni snimak.",reason="Test"))
+ for i in range(3):
+  db.put(c,sys.argv[1],"suggestion",dict(id="extra-"+str(i),title="Dodatni "+str(i),start=i,end=i+3,duration=3,reason="Test",description="Opis",category="Test",relevance_score=75+i))`,pid],{env})
+    await page.reload()
+    await step('3 · AI dorada')
+    const feed=page.locator('.pe-thought')
+    await feed.locator('button').click({timeout:8000})
+    await expect(feed.locator('p')).toHaveText('Provjera prikaza')
+    await feed.locator('button').click()
+    await expect(feed.locator('p')).toHaveCount(0)
+    await page.locator('.pe-proposals .pe-ok').click()
+    await expect(page.locator('.pe-proposals')).toHaveCount(0)
+    await step('2 · Titlovi')
+    await expect(label('Tekst titla 1')).toHaveValue('Sačuvaj izvorni snimak.')
+    console.log('PASS synthetic job details and single approval')
+    await step('4 · Highlights i reels')
+    const added=page.locator('.pe-hcard').filter({hasText:'Dodatni 0'})
+    await added.getByRole('button',{name:'Napravi reels',exact:true}).click()
+    await expect(label('Naziv reelsa')).toHaveValue('Dodatni 0')
+    const stageArea=page.locator('.pe-reel-stage')
+    const caption=stageArea.locator('.cs-caption')
+    await expect(caption).toBeVisible()
+    const y=()=>caption.evaluate(el=>parseFloat(el.style.top))
+    const initial=await y()
+    const area=await caption.boundingBox()
+    await page.mouse.move(area.x+area.width/2,area.y+area.height/2)
+    await page.mouse.down()
+    await page.mouse.move(area.x+area.width/2,area.y+area.height/2-24,{steps:6})
+    await page.mouse.up()
+    await expect(caption).toHaveClass(/selected/)
+    await expect.poll(y).toBeLessThan(initial-12)
+    await btn('Poništi').first().click()
+    await expect.poll(y).toBeCloseTo(initial,0)
+    console.log('PASS reel caption select move and undo')
+    await page.route('**/overlay',route=>route.fulfill({status:200,contentType:'image/png',body:'invalid'}),{times:1})
+    const addTitle=page.locator('.cs-tools').getByRole('button',{name:'Naslov'})
+    await addTitle.click()
+    await expect(stageArea.getByRole('alert')).toContainText('Pregled layera nije dostupan')
+    await btn('Poništi').first().click()
+    await expect(stageArea.getByRole('alert')).toHaveCount(0)
+    await addTitle.click()
+    await expect.poll(()=>stageArea.locator('img.overlay').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0)
+    console.log('PASS reel overlay failure and recovery')
+    await btn('Nazad na highlights').click()
+    await btn('Odaberi').click()
+    for(const index of [1,2])await label('Odaberi Dodatni '+index).check()
+    await btn('Napravi reelse').click()
+    await expect(btn('Nazad na highlights')).toBeVisible()
+    await btn('Nazad na highlights').click()
+    await expect(page.locator('.pe-hcard').filter({hasText:'Dodatni'}).locator('.pe-made')).toHaveCount(3)
+    console.log('PASS single and batch gallery creation')
+    execFileSync(py,['-c',`from studio import db
+import sys
+pid=sys.argv[1]
+with db.tx(True) as c:
+ clip=next(x for x in db.entries(pid,"clip",c) if x.get("social",{}).get("studio"))
+ db.put(c,pid,"clip",dict(clip,width=800,height=600))
+ db.put(c,pid,"preferences",dict(id="ai",model="qa-retired",effort=None))`,pid],{env})
+    await page.reload()
+    await step('3 · AI dorada')
+    await expect(label('Codex model')).toHaveValue('qa-retired')
+    await expect(label('Codex model').locator('option:checked')).toContainText('nije u katalogu')
+    await step('Postavke titlova')
+    await page.getByRole('tab',{name:'Video'}).click()
+    await expect(page.getByRole('combobox',{name:/^Format/})).toHaveValue('custom')
+    await expect(page.getByRole('combobox',{name:/^Format/}).locator('option:checked')).toHaveText('800×600')
+    console.log('PASS restored custom dimensions and absent catalog option')
+  }
   await page.setViewportSize({ width: 1920, height: 1080 })
   if (errors.length) throw Error(errors.join('\n'))
   console.log(

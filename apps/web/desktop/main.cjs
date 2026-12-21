@@ -303,8 +303,20 @@ async function start() {
   }
   await backend()
   const ses = session.defaultSession
-  ses.setPermissionRequestHandler((w, p, cb) => cb(false))
-  ses.setPermissionCheckHandler(() => false)
+  // The editor requests HTML fullscreen on its local preview. All other
+  // permissions stay denied, including requests from embedded documents.
+  const localPreview = (contents, permission, url) =>
+    permission === 'fullscreen' &&
+    win && !win.isDestroyed() &&
+    contents === win.webContents &&
+    contents.getURL().startsWith(origin + '/') &&
+    (url === origin || url?.startsWith(origin + '/'))
+  ses.setPermissionRequestHandler((contents, permission, reply, details) =>
+    reply(Boolean(details.isMainFrame && localPreview(contents, permission, details.requestingUrl))),
+  )
+  ses.setPermissionCheckHandler((contents, permission, requestingOrigin, details) =>
+    Boolean(details.isMainFrame !== false && localPreview(contents, permission, requestingOrigin)),
+  )
   ses.webRequest.onBeforeRequest((d, cb) =>
     cb({
       cancel:
@@ -467,7 +479,16 @@ async function start() {
   screen.on('display-removed', () => {
     if (!win.isDestroyed()) win.setBounds(fit(win.getBounds()))
   })
-  await win.loadURL(origin + '/')
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await win.loadURL(origin + '/')
+      break
+    } catch (failure) {
+      if (attempt >= 2 || !String(failure).includes('ERR_NO_BUFFER_SPACE')) throw failure
+      console.warn('Privremena greška lokalne veze. Ponavljam učitavanje.')
+      await delay(750 * (attempt + 1))
+    }
+  }
   if (prefs.maximized) win.maximize()
   win.show()
   if (prefs.auto && source.manifest)

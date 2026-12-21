@@ -7,12 +7,13 @@ self-contained. The bundled ReelsPipeline helpers are always offered as read-onl
 import json
 import shutil
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from . import db, media
 from .editor import receive
@@ -27,6 +28,9 @@ BUILTINS = {
 Kind = Literal["intro", "outro", "overlay", "font"]
 TYPES = {"intro": "video", "outro": "video", "overlay": "image", "font": "font"}
 _durations: dict[str, float] = {}
+# A fast delete can otherwise unlink the input while FFmpeg is still reading it.
+# Fixed stripes avoid retaining locks for every historical asset.
+_thumbnail_locks = [threading.Lock() for _ in range(32)]
 
 
 def folder():
@@ -94,6 +98,11 @@ async def upload(name: str, kind: Kind, request: Request):
 
 @router.delete("/api/catalog/{iid}")
 def remove(iid: str):
+    with _thumbnail_locks[hash(iid) % len(_thumbnail_locks)]:
+        return _remove(iid)
+
+
+def _remove(iid: str):
     if iid in BUILTINS:
         raise ValueError("Ugrađene stavke se ne mogu obrisati.")
     item, path = find(iid)
@@ -111,6 +120,11 @@ def file(iid: str):
 
 @router.get("/api/catalog/{iid}/thumbnail")
 def thumbnail(iid: str):
+    with _thumbnail_locks[hash(iid) % len(_thumbnail_locks)]:
+        return _thumbnail(iid)
+
+
+def _thumbnail(iid: str):
     item, path = find(iid)
     if item["type"] != "video":
         return FileResponse(path)
@@ -124,7 +138,9 @@ def thumbnail(iid: str):
                  "-vf", "scale=320:-2", "-frames:v", "1", frame]
             )
             frame.replace(dest)
-    return FileResponse(dest)
+    # Only the small, scaled frame is buffered. A FileResponse opens it later,
+    # after the lock is released and the library item may have been deleted.
+    return Response(dest.read_bytes(), media_type="image/jpeg")
 
 
 @router.post("/api/projects/{pid}/catalog/{iid}")

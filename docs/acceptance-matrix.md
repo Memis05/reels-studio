@@ -62,3 +62,8 @@
 | Preuzimanje Medium, prekid na početku, ponavljanje, lokalna obrada i uklanjanje u zasebnoj testnoj bazi 0.1.2 | PASS | output/012-model.log, jednokratno odobreni model-download.mjs |
 | Pomjeranje galerije, format, predložak, kopiranje i uređivanje slojeva 0.1.4 | PASS | output/014-windows-smoke.log |
 | Windows otvaranje, spremanje, potvrda zamjene SRT, izbor foldera 0.1.4 | PASS | output/014-native.log |
+| 0.1.10 nadogradnja, sadržaj paketa, očuvanje projekta | PASS | output/0110-retained.log, 0110-files.log i docs/qa/QA_REPORT.md |
+| 0.1.10 editor, slojevi, titlovi, pojedinačni i grupni izvoz | PASS | output/0110-windows-smoke.log, 0110-studio.log, 0110-style.log i 0110-publish.log |
+| 0.1.10 prekid rendera, ponovni pokušaj i provjera jedinog izlaza | PASS | output/0110-lifecycle.log |
+| 0.1.10 Windows UI matrica | Djelimično | 437 PASS, 18 BLOCKED, 5 NOT RUN od 460, docs/qa/UI_CONTROLS.csv i MISSING_IDS.md |
+| Potpuna vizuelna podudarnost, fizičko skaliranje, potpisana distribucija | Otvoreno | docs/qa/VISUAL_COMPARISON.md i docs/DESKTOP_RELEASE.md |

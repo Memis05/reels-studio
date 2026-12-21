@@ -1092,7 +1092,7 @@ function StudioEditor({
               make={make}
               openReel={(id) => openReel(id)}
               remove={removeSuggestions}
-              showPanel={() => setTab('highlights')}
+              showPanel={() => document.querySelector<HTMLSelectElement>('.pe-panel .model-picker select')?.focus()}
               generating={analysing}
             />
           </section>
@@ -1102,7 +1102,7 @@ function StudioEditor({
           <aside className="pe-panel" aria-label={panelTitle[tab]}>
             <div className="pe-panel-head">
               <strong>{panelTitle[tab]}</strong>
-              <button className="pe-icon" aria-label="Zatvori panel" onClick={() => setTab(rclip || tab !== 'highlights' ? null : 'highlights')}>
+              <button className="pe-icon" aria-label="Zatvori panel" onClick={() => setTab(null)}>
                 <X size={16} />
               </button>
             </div>
@@ -1499,6 +1499,7 @@ function CaptionCard({
           <ul className="pe-inline-ai" onClick={(e) => e.stopPropagation()}>
             <Proposal
               v={proposal}
+              seek={seek}
               accept={() => resolve([proposal.id], true)}
               reject={() => resolve([proposal.id], false)}
             />
@@ -1974,6 +1975,18 @@ function Timeline({
   const scroller = useRef<HTMLDivElement>(null)
   const [viewW, setViewW] = useState(800)
   const [zoom, setZoom] = useState(0) // 0 = fit whole video
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    // React delegates wheel events passively. Ctrl+wheel must zoom only the timeline.
+    const zoomTimeline = (event: WheelEvent) => {
+      if (!event.ctrlKey || !event.deltaY) return
+      event.preventDefault()
+      setZoom((z) => Math.max(0, Math.min(14, z + (event.deltaY < 0 ? 1 : -1))))
+    }
+    el.addEventListener('wheel', zoomTimeline, { passive: false })
+    return () => el.removeEventListener('wheel', zoomTimeline)
+  }, [])
   const zoomed = useRef(false)
   useEffect(() => {
     const el = scroller.current
@@ -2250,12 +2263,6 @@ function Timeline({
           className="cs-scroll"
           ref={scroller}
           onScroll={(e) => setScrollX((e.target as HTMLElement).scrollLeft)}
-          onWheel={(e) => {
-            if (e.ctrlKey) {
-              e.preventDefault()
-              setZoom((z) => Math.max(0, Math.min(14, z + (e.deltaY < 0 ? 1 : -1))))
-            }
-          }}
         >
           <div className="cs-inner" style={{ width: width + 2 * pad }}>
             <div

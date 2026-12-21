@@ -101,6 +101,30 @@ try{
  expect(state.detail.missing).toBe(false)
  console.log('PASS crash recovery during export')
  await btn('Postavke').click()
+ if(process.env.EXIT_CASES){
+   await btn('Poslovi').click()
+   const renderJobs=()=>page.evaluate(async id=>(await(await fetch('/api/jobs?pid='+id)).json()).filter(j=>j.kind==='render'),id)
+   const retry=async()=>{
+     const rows=await renderJobs()
+     expect(rows[0].status).toBe('cancelled')
+     const request=page.waitForResponse(r=>r.url().includes('/jobs/'+rows[0].id+'/retry?'))
+     await btn('Pokušaj ponovo').first().click({timeout:10000})
+     const response=await request
+     expect(response.ok()).toBe(true)
+     return (await response.json()).id
+   }
+   const first=await retry()
+   const active=page.locator('.job-running, .job-queued').filter({hasText:/Žuti čaj/})
+   await active.getByRole('button',{name:'Prekini posao'}).click({timeout:10000})
+   await expect.poll(async()=>(await renderJobs()).find(j=>j.id===first)?.status,{timeout:15000}).toBe('cancelled')
+   await expect(btn('Pokušaj ponovo')).toHaveCount(2,{timeout:10000})
+   const second=await retry()
+   await expect.poll(async()=>(await renderJobs()).find(j=>j.id===second)?.status,{timeout:60000}).toBe('done')
+   const result=await page.evaluate(async id=>await(await fetch('/api/projects/'+id)).json(),id)
+   expect(result.export).toHaveLength(1)
+   execFileSync('ffmpeg',['-v','error','-xerror','-i',join(env.REELS_STORAGE,'projects',id,'exports',result.export[0].file),'-f','null','-'])
+   console.log('PASS retry cancelled render cancel again and decode single completed export')
+ }
  await btn('Sistem').click()
  const limit=page.getByLabel('Limit u MiB')
  await limit.fill('23',{timeout:60000})
@@ -117,6 +141,9 @@ try{
  await page.keyboard.press('Control+Shift+s')
  await expect.poll(()=>new URL(page.url()).hash.slice(1)).not.toBe(id)
  await expect(field()).toHaveValue('Kopija sa izmjenom')
+ await btn('Nazad na projekte').click()
+ await expect(btn('Kreiraj projekat')).toBeVisible()
+ await expect.poll(()=>page.evaluate(async()=> (await (await fetch('/api/desktop/busy')).json()).busy)).toBe(false)
  expect(readFileSync(file).equals(original)).toBe(true)
  expect(errors).toEqual([])
  console.log('PASS settings, cache, reopen, keyboard Save As and unchanged Unicode source')
