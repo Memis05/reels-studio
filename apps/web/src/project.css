@@ -959,14 +959,29 @@
 }
 .pe-panel .cs-card textarea {
   background: transparent;
-  border: 0;
-  padding: 2px 0;
+  border: 1px solid transparent;
+  padding: 1px 0;
   resize: none;
+  transition:
+    padding 0.24s cubic-bezier(0.32, 0.72, 0, 1),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 .pe-panel .cs-card.selected textarea {
   background: var(--pe-field);
-  border: 1px solid var(--pe-line2);
+  border-color: var(--pe-line2);
   padding: 8px 10px;
+}
+.pe-panel .cs-card.selected textarea:hover {
+  border-color: #3a3a3e;
+}
+.pe-panel .cs-card textarea:focus,
+.pe-panel .cs-card textarea:focus-visible,
+.pe-panel .cs-card.selected textarea:focus {
+  outline: none;
+  border-color: var(--pe-cyan);
+  box-shadow: 0 0 0 3px rgba(62, 198, 240, 0.22);
 }
 .pe-panel .cs-empty {
   padding: 30px 18px;
@@ -1204,13 +1219,46 @@
 .cs.pe .pe-models button {
   justify-items: start;
 }
-.pe-panel .cs-card:not(.selected) .cs-chips {
-  display: none;
+/* Word chips of the selected caption slide open together with its timing row. */
+.pe-panel .cs-chips-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-bottom: -8px;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.24s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.2s ease,
+    visibility 0s linear 0.24s;
+}
+.pe-panel .cs-card.selected .cs-chips-wrap {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows 0.24s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.2s ease,
+    visibility 0s;
+}
+.pe-panel .cs-chips-wrap > .cs-chips {
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: 8px;
+}
+.pe-panel .cs-times-wrap {
+  margin-top: -8px;
+}
+.pe-panel .cs-times-wrap > .cs-times {
+  padding-top: 8px;
 }
 
 /* Selected caption card: chips wrap in the text column, times sit in a clean 2-column row */
 .pe-panel .cs-card {
   grid-template-columns: 18px minmax(0, 1fr) 28px;
+  transition:
+    grid-template-columns 0.24s cubic-bezier(0.32, 0.72, 0, 1),
+    border-color 0.2s ease,
+    background-color 0.2s ease;
 }
 .pe-panel .cs-card-main {
   min-width: 0;
@@ -1226,8 +1274,11 @@
   width: 100%;
   box-sizing: border-box;
 }
+/* Hidden without collapsing, so selecting a card never makes it shrink first. */
 .pe-panel .cs-card.selected .cs-card-side small {
-  display: none;
+  width: 0;
+  overflow: hidden;
+  visibility: hidden;
 }
 .pe-panel .cs-card-side small {
   border: 0;

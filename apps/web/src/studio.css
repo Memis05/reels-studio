@@ -219,7 +219,9 @@
   border-radius: 12px;
   background: var(--cs-panel2);
   cursor: pointer;
-  transition: border-color 0.15s;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
 }
 .cs-card:hover {
   border-color: #3a3d4a;
@@ -229,7 +231,7 @@
 }
 .cs-card.selected {
   border-color: var(--cs-accent);
-  background: #221f2e;
+  background: #1b2227;
 }
 .cs-n {
   color: var(--cs-muted);
@@ -275,6 +277,31 @@
 .cs-card textarea:focus {
   border-color: var(--cs-line);
   background: var(--cs-bg);
+}
+/* Timing row of the selected caption: slides open and closed instead of jumping. */
+.cs-times-wrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  margin-top: -7px;
+  opacity: 1;
+  transition:
+    grid-template-rows 0.24s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.2s ease;
+}
+@starting-style {
+  .cs-times-wrap {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+.cs-times-wrap.closing {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.cs-times-wrap > .cs-times {
+  min-height: 0;
+  overflow: hidden;
+  padding-top: 7px;
 }
 .cs-times {
   display: flex;

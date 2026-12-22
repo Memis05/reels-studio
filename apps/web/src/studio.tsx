@@ -1426,6 +1426,18 @@ function CaptionCard({
   const text = draft ?? s.text
   const setText = (v: string) => setDraft(v)
   const [wordEdit, setWordEdit] = useState<number | null>(null)
+  // Keep the timing row mounted briefly after deselection so it can animate closed.
+  const [closing, setClosing] = useState(false)
+  const [wasSelected, setWasSelected] = useState(selected)
+  if (wasSelected !== selected) {
+    setWasSelected(selected)
+    setClosing(!selected)
+  }
+  React.useEffect(() => {
+    if (!closing) return
+    const t = setTimeout(() => setClosing(false), 260)
+    return () => clearTimeout(t)
+  }, [closing])
   return (
     <article
       className={'cs-card' + (selected ? ' selected' : '') + (active ? ' active' : '') + (proposal ? ' has-ai' : '')}
@@ -1440,6 +1452,7 @@ function CaptionCard({
       <span className="cs-n">{n}</span>
       <div className="cs-card-main">
         {s.words.length > 0 && (
+          <div className="cs-chips-wrap">
           <div className="cs-chips">
             {s.words.map((w, i) =>
               wordEdit === i ? (
@@ -1479,6 +1492,7 @@ function CaptionCard({
               ),
             )}
           </div>
+          </div>
         )}
         <textarea
           aria-label={'Tekst titla ' + n}
@@ -1508,7 +1522,8 @@ function CaptionCard({
             />
           </ul>
         )}
-        {selected && (
+        {(selected || closing) && (
+          <div className={'cs-times-wrap' + (selected ? '' : ' closing')} inert={!selected}>
           <div className="cs-times" onClick={(e) => e.stopPropagation()}>
             {(['start', 'end'] as const).map((k) => (
               <label key={k}>
@@ -1529,6 +1544,7 @@ function CaptionCard({
                 />
               </label>
             ))}
+          </div>
           </div>
         )}
       </div>
