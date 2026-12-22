@@ -248,7 +248,10 @@ print(round(sum(q.memory_info().rss for q in [p,*p.children(recursive=True)])/2*
         console.log('Request failure', new URL(req.url()).pathname, req.failure()?.errorText)
     })
     const cdp = await page.context().newCDPSession(page)
-    for (let turn=0;turn<=30;turn++){
+    const turns=Number(process.env.REOPEN_COUNT || 30)
+    if(!Number.isInteger(turns) || turns<5 || turns>120 || turns%5!==0)
+      throw Error('Use a multiple of 5 from 5 to 120 project reopens')
+    for (let turn=0;turn<=turns;turn++){
       if(turn){
         await page.getByRole('list',{name:'Svi projekti'}).getByText(title).click()
         await page.locator('.pe').waitFor()
@@ -280,8 +283,15 @@ print(round(sum(q.memory_info().rss for q in [p,*p.children(recursive=True)])/2*
       dom:await cdp.send('Memory.getDOMCounters'),
       memory:await app.evaluate(({app})=>app.getAppMetrics().map(p=>[p.type,Math.round(p.memory.workingSetSize/1024)]))
     }))
+    if(process.env.EXTENDED_IDLE){
+      for(const seconds of [60,90,120]){
+        await page.waitForTimeout(30000)
+        const metrics=await app.evaluate(({app})=>app.getAppMetrics().map(p=>[p.type,p.memory]))
+        console.log('Idle seconds',seconds,JSON.stringify(metrics))
+      }
+    }
     await cdp.detach()
-    console.log('PASS 30 project reopens')
+    console.log('PASS',turns,'project reopens')
   }
   const tracked = JSON.parse(
     run(python, [
