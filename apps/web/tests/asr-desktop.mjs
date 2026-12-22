@@ -9,7 +9,7 @@ import {execFileSync} from 'node:child_process'
 const repo=fileURLToPath(new URL('../../../',import.meta.url))
 const scratch=mkdtempSync(join(tmpdir(),'reels-asr-'))
 const file=join(scratch,'Glas ž.wav')
-execFileSync('powershell.exe',['-NoProfile','-File',join(repo,'scripts/test-voice.ps1'),'-Output',file])
+execFileSync('powershell.exe',['-NoProfile','-File',join(repo,'apps/api/tests/test-voice.ps1'),'-Output',file])
 const env={...process.env,REELS_STORAGE:join(scratch,'data'),REELS_MODEL_LIBRARY:process.env.REELS_MODEL_LIBRARY||join(process.env.LOCALAPPDATA,'ReelsStudioAI','models'),HF_HUB_OFFLINE:'1'}
 const {app,page,errors}=await launch(repo,scratch,env)
 const btn=name=>page.getByRole('button',{name,exact:true})

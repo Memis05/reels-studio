@@ -108,6 +108,7 @@ for exe in ("ffmpeg", "ffprobe"):
         dict(name=exe, sha256=hashlib.sha256(binary.read_bytes()).hexdigest())
     )
 fonts = root / "apps/web/node_modules/@fontsource/outfit"
+copy(root / "LICENSE", stage / "Reels-Studio-AI-LICENSE.txt")
 copy(fonts / "LICENSE", stage / "Outfit-LICENSE.txt")
 lock = json.loads((root / "apps/web/package-lock.json").read_text("utf8"))
 for path, data in lock["packages"].items():

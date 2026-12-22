@@ -67,7 +67,7 @@ def test_real_installed_models(client, tmp_path):
     if not available:
         pytest.skip("Nema profila sa instaliranim engineom i lokalnim težinama.")
     wav = tmp_path / "speech.wav"
-    script = Path(__file__).resolve().parents[3] / "scripts/test-voice.ps1"
+    script = Path(__file__).with_name("test-voice.ps1")
     subprocess.run(
         ["powershell.exe", "-NoProfile", "-File", str(script), "-Output", str(wav)],
         check=True,

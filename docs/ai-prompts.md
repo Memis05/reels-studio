@@ -114,30 +114,3 @@ Titlovi se dijele u cjeline od `max(300 s, 3 × maksimum)`, s preklapanjem od `m
 **Shema (`analysis.VERIFY`):** `{"supported": [0, 2]}`
 
 Zadržavaju se samo potvrđeni kandidati. Na kraju se sortiraju po `relevance_score`, a kandidati koji se preklapaju više od 80% se uklanjaju. Opise za Instagram, TikTok i YouTube koristi korak 5 (objava).
-
-## Testiranje izvan aplikacije
-
-1. Izvezite titlove kao SRT (⚙ Postavke titlova → SRT) ili uzmite `apps/api/tests/fixtures/editing-example.srt`.
-2. Napravite tačan prompt i shemu. Skripta ništa ne šalje, samo zapisuje fajlove:
-
-   ```powershell
-   .venv\Scripts\python.exe scripts\codex-prompt.py review titlovi.srt out
-   # samo titlovi 10–40:
-   .venv\Scripts\python.exe scripts\codex-prompt.py review titlovi.srt out --ids 10-40
-   # highlights (prva cjelina), reels 30–60 s:
-   .venv\Scripts\python.exe scripts\codex-prompt.py highlights titlovi.srt out --min 30 --max 60
-   ```
-
-3. Pošaljite prompt istom komandom kao aplikacija (skraćeno):
-
-   ```powershell
-   cd out
-   Get-Content prompt.txt -Raw -Encoding utf8 | codex exec --json --ephemeral --skip-git-repo-check `
-     --sandbox read-only -c model_reasoning_effort="high" -c model_reasoning_summary="detailed" `
-     --output-schema schema.json -o answer.json -
-   ```
-
-   Na ekranu vidite JSONL događaje (razmišljanje), a `answer.json` sadrži odgovor.
-4. Isti tekst možete zalijepiti i direktno u ChatGPT. Tada nema JSON sheme, pa dodajte: „Odgovori isključivo JSON-om po ovoj shemi:” i sadržaj `schema.json`.
-
-Ručno slanje ide mimo pristanka u aplikaciji. Šaljite samo tekst za koji to želite.

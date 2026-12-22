@@ -22,7 +22,7 @@ async function boot(){
 }
 async function stay(){
  const pid=await app.evaluate(()=>process.pid)
- const answer=promisify(execFile)(join(repo,'.venv/Scripts/python.exe'),[join(repo,'scripts/qa-dialog.py'),String(pid),'cancel'],{timeout:18000,windowsHide:true})
+ const answer=promisify(execFile)(join(repo,'.venv/Scripts/python.exe'),[join(repo,'apps/web/tests/qa-dialog.py'),String(pid),'cancel'],{timeout:18000,windowsHide:true})
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].close())
  expect((await answer).stdout).toContain('native cancel')
  await page.waitForTimeout(350)

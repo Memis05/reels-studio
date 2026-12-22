@@ -15,7 +15,7 @@ execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=320x180:r=12',
 const {app,page,errors}=await launch(repo,scratch,env)
 const pid=await app.evaluate(()=>process.pid)
 async function dialog(action,value,...args){
- const result=promisify(execFile)(join(repo,'.venv/Scripts/python.exe'),[join(repo,'scripts/qa-dialog.py'),String(pid),value,...args],{timeout:18000,windowsHide:true})
+ const result=promisify(execFile)(join(repo,'.venv/Scripts/python.exe'),[join(repo,'apps/web/tests/qa-dialog.py'),String(pid),value,...args],{timeout:18000,windowsHide:true})
  const [r]=await Promise.all([result,action()])
  console.log(r.stdout)
 }

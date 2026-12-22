@@ -4,21 +4,16 @@
 
 Instalirajte 64-bitni Python, Node.js sa npm-om i FFmpeg sa FFprobe, H.264 i AAC podrškom. Provjerena konfiguracija koristi Python 3.10, Node.js 24 i Windows 11 build 26300. Za nova ML okruženja koristite održavanu 64-bitnu verziju Pythona kompatibilnu s izabranim ML paketom. Projekat može koristiti poseban interpreter za svaki engine.
 
-Iz korijena repozitorija pokrenite:
+Prvo provjerite da su `node`, `npm.cmd`, `ffmpeg` i `ffprobe` na PATH-u. U PowerShellu iz korijena repozitorija pokrenite
 
 ```powershell
-.\scripts\check-dependencies.ps1
-.\scripts\setup-windows.ps1 -Python 'C:\putanja\do\python.exe'
-.\scripts\start-windows.ps1
+.\scripts\setup-windows.ps1
+npm.cmd run desktop --prefix apps/web
 ```
 
-Setup instalira pakete u lokalni `.venv`, priprema bazu i gradi frontend. Početno preuzimanje paketa traži internet. Uobičajeni rad sa medijima, titlovima i exportima je lokalni. Za port ili lokaciju baze i medija koristite:
+Za drugi Python navedite `-Python 'C:\putanja\do\python.exe'` pri pokretanju setupa. Setup instalira Python pakete u lokalni `.venv`, preuzima npm zavisnosti, gradi frontend i priprema bazu. Prva instalacija traži internet. Electron sam pokreće i zatvara lokalni servis. Za korisnike instaliranog izdanja ove razvojne komande nisu potrebne.
 
-```powershell
-.\scripts\start-windows.ps1 -Port 8766 -Storage 'D:\ReelsStudio'
-```
-
-Storage ostaje isti između sesija kada pokrećete aplikaciju s istim argumentom. Za stalnu lokaciju možete postaviti korisničku varijablu `REELS_STORAGE`. Zadana je `%LOCALAPPDATA%\ReelsStudioAI`. Za prijenos zatvorite studio pa kopirajte cijeli storage zajedno sa bazom, projektima i resursima. Promjena storagea bira drugu biblioteku.
+Za stalnu lokaciju možete postaviti korisničku varijablu `REELS_STORAGE`. Zadana je `%LOCALAPPDATA%\ReelsStudioAI`. Za prijenos zatvorite studio pa kopirajte cijeli storage zajedno sa bazom, projektima i resursima. Promjena storagea bira drugu biblioteku.
 
 ## Lokalni Whisper modeli
 
@@ -40,8 +35,30 @@ Za WhisperX poravnanje možete postaviti lokalni transformers aligner odgovaraju
 
 ## Codex CLI
 
-Instalirajte službeni Codex CLI koji podržava `exec --ignore-user-config --ephemeral --output-schema`. Pokrenite `codex login` i odaberite ChatGPT prijavu. Provjerite je s `codex login status`. U **AI prijedlozi** odaberite raspon trajanja, pročitajte obavijest, označite pristanak i pokrenite analizu. OpenAI dobija tekst, oznake segmenata i vremena. Studio koristi odgovor CLI-ja za stanje prijave i greške. Na Windowsu prednost ima codex.exe sa PATH-a. Ako servis odbije podrazumijevani model, ažurirajte CLI ili prije pokretanja studija postavite REELS_CODEX_MODEL na model dostupan vašoj prijavi. Završni test prošao je s CLI-jem 0.169.1 i njegovim podrazumijevanim modelom.
+Instalirajte službeni Codex CLI koji podržava `exec --ignore-user-config --ephemeral --output-schema`. Pokrenite `codex login` i odaberite ChatGPT prijavu. Provjerite je s `codex login status`. U **AI prijedlozi** odaberite raspon trajanja, pročitajte obavijest, označite pristanak i pokrenite analizu. OpenAI dobija tekst, oznake segmenata i vremena. Studio koristi odgovor CLI-ja za stanje prijave i greške. Na Windowsu prednost ima codex.exe sa PATH-a. Model i nivo obrade izaberite u postavkama ili na pojedinačnom projektu.
+
+## Windows instaler
+
+Za lokalni build pokrenite setup iznad, a zatim instalirajte Faster Whisper istom verzijom Pythona kao za `.venv`. Ranije instaliran engine ne morate ponovo preuzimati.
+
+```powershell
+.\scripts\install-engine.ps1 -Engine faster
+npm.cmd run package --prefix apps/web
+Get-FileHash output/distribution/Reels-Studio-AI-0.1.19-win-x64.exe
+```
+
+Za raspakovanu aplikaciju koristite `npm.cmd run unpacked --prefix apps/web`. Pakovanje koristi lokalni Python, `.workers/faster`, FFmpeg i FFprobe. U `output/distribution` nastaju instaler i njegova SHA-256 datoteka. Težine modela i korisnički projekti ostaju izvan paketa. Prije dijeljenja instalera provjerite porijeklo i licence uključenih binarnih datoteka, raspoloživost odgovarajućeg izvornog koda i potpisivanje.
+
+Za instalaciju pokrenite lokalno izrađeni `output/distribution/Reels-Studio-AI-0.1.19-win-x64.exe`, izaberite folder i otvorite Reels Studio AI iz Start menija. Lokalni instaler je nepotpisan. Ne zaobilazite sistemska upozorenja. Za macOS još nema provjerenog instalera.
 
 ## Rad nakon prekida
 
 Ponovo pokrenite studio sa istim storageom. Na stranici s poslovima otvorite prekinuti posao i izaberite **Pokušaj ponovo**. Za novu Codex analizu ponovo potvrdite slanje. Originalni medij i završene montaže ostaju dostupni. Za originalne formate koje browser ne može dekodirati studio priprema lokalnu kompatibilnu kopiju za reprodukciju.
+
+## Resursi i licence
+
+Za dijeljenje vlastitih verzija uključite [licencu projekta](../LICENSE), navedite izmjene i poštujte ograničenja sadržaja i zabranu naplate softvera. Skripta za pakovanje kopira licencu u `resources/runtime/Reels-Studio-AI-LICENSE.txt`. Nakon promjene licence napravite novi paket prije distribucije.
+
+- [Ugrađeni resursi](../apps/api/studio/resources) uključuju logo, gradijent, odjavu „Hvala na gledanju“ i Blinker Bold iz [Google Fonts](https://github.com/google/fonts/tree/9b40cf541f4cba214610dbd81b99738ce4749edd/ofl/blinker) uz [SIL Open Font License 1.1](../apps/api/studio/resources/fonts/OFL.txt).
+- Interfejs koristi lokalni Outfit preko paketa `@fontsource/outfit`. Desktop build kopira njegovu licencu uz aplikaciju.
+- Windows paket koristi lokalne FFmpeg i FFprobe izvršne datoteke. Prije distribucije provjerite [uslove za konkretnu verziju FFmpeg-a](https://ffmpeg.org/legal.html) i ostale uključene zavisnosti. Popis iz builda nalazi se u `resources/runtime/dependencies.json`.

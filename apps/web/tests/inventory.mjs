@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { checks, native } from './qa-cases.mjs'
 import { existsSync } from 'node:fs'
 process.chdir(fileURLToPath(new URL('../', import.meta.url)))
-const dir = '../../docs/qa'
+const dir = '../../output/qa'
 mkdirSync(dir, { recursive: true })
 const header =
   'id,screen,control,action,state,preconditions,steps,expected,platform,arch,build,viewport,method,test_id,actual,status,errors,evidence,issue,retest'

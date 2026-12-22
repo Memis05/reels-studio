@@ -11,7 +11,7 @@ from test_speech import wait
 
 
 def make_voice(tmp_path, fixed_edit):
-    script = Path(__file__).resolve().parents[3] / "scripts/test-voice.ps1"
+    script = Path(__file__).with_name("test-voice.ps1")
     synth = ["powershell.exe", "-NoProfile", "-File", str(script)]
     wav = tmp_path / "voice.wav"
     if not fixed_edit:

@@ -2,7 +2,10 @@ param([string]$Python = 'python')
 $ErrorActionPreference = 'Stop'
 $env:PYTHONUTF8 = '1'
 Set-Location (Split-Path $PSScriptRoot -Parent)
-& "$PSScriptRoot/check-dependencies.ps1"
+foreach ($name in 'node','npm.cmd','ffmpeg','ffprobe') {
+    $tool = Get-Command $name -ErrorAction Stop
+    Write-Host "$name  $($tool.Source)"
+}
 if (!(Test-Path '.venv/Scripts/python.exe')) {
     & $Python -m venv .venv
     if ($LASTEXITCODE) { throw "Kreiranje virtualnog okruženja nije uspjelo." }

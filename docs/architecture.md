@@ -1,7 +1,7 @@
 # Arhitektura
 ## Lokalni procesi
 
-Windows launcher pokreće jedan Uvicorn na IPv4 loopback adresi. FastAPI iz istog origina poslužuje API, SSE, medije sa HTTP Range podrškom i Vite build. React i TypeScript koriste TanStack Query za serverske podatke, Zustand za radnu kopiju montaže i Tailwind, shadcn/ui i Lucide za interfejs. U režimu razvoja Vite prosljeđuje zahtjeve na lokalni backend.
+Glavni Electron proces pokreće studio.desktop kao zaseban Python proces na slobodnom lokalnom portu. Ključ sesije šalje mu kroz standardni ulaz. FastAPI iz istog origina poslužuje API, SSE, medije sa HTTP Range podrškom i Vite build. React i TypeScript koriste TanStack Query za serverske podatke, Zustand za radnu kopiju montaže i Tailwind, shadcn/ui i Lucide za interfejs. U režimu razvoja Vite prosljeđuje zahtjeve na lokalni backend.
 
 SQLite koristi SQLAlchemy konekcije, Alembic migracije, WAL i strane ključeve. Pisci koriste kratke transakcije sa BEGIN IMMEDIATE. Tabela projekata čuva naziv i FFprobe metapodatke. Projektni zapisi sadrže transkripte, prijedloge, montažne dokumente, slike, predloške i završene exporte. Posebna tabela pohranjuje FIFO poslove i snapshot ulaza. Jedna instanca upravlja istim storageom.
 
