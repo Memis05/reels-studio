@@ -19,7 +19,7 @@ router = APIRouter()
 class Batch(BaseModel):
     ids: list[str] = Field(min_length=1)
     preview: bool = False
-    quality: Literal["preview", "standard", "high"] = "standard"
+    quality: Literal["preview", "standard", "high", "optimized"] | None = None
     confirm: bool = False
 
 
@@ -31,6 +31,9 @@ def schedule(pid: str, body: Batch):
     encoder = settings.EncoderChoice.model_validate(settings.load()).encoder
     if encoder == "amf":
         settings.require_amf()
+    elif body.quality == "optimized":
+        raise ValueError("Optimizovani profil zahtijeva AMD AMF.")
+    quality = body.quality or ("optimized" if encoder == "amf" and not body.preview else "standard")
     with db.tx(True) as conn:
         clips = {v["id"]: v for v in db.entries(pid, "clip", conn)}
         ids = list(dict.fromkeys(body.ids))
@@ -48,7 +51,7 @@ def schedule(pid: str, body: Batch):
                     conn,
                     pid,
                     "preview" if body.preview else "render",
-                    {"clip": c, "rows": snapshot, "quality": body.quality, "encoder": encoder},
+                    {"clip": c, "rows": snapshot, "quality": quality, "encoder": encoder},
                 )
             )
         return {"jobs": ids_out}
@@ -180,6 +183,12 @@ def video_options(encoder: settings.Encoder, quality: str):
     if encoder == "amf":
         # The RX 5700 XT driver changes levels with planar input. Feed NV12
         # explicitly. Both paths still produce 8-bit 4:2:0 H.264.
+        if quality == "optimized":
+            return [
+                "-c:v", "h264_amf", "-quality", "quality", "-pix_fmt", "nv12",
+                "-rc", "vbr_peak", "-b:v", "5586k", "-maxrate", "12500k",
+                "-bufsize", "10000k", "-vbaq", "0", "-g", "250",
+            ]
         qp = {"preview": 22, "standard": 16, "high": 12}[quality]
         return [
             "-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp",
@@ -270,7 +279,9 @@ def perform(jid, pid, kind, args):
             graph += "[out]"
         encoder = args.get("encoder", "cpu")
         options = video_options(encoder, args["quality"])
-        if encoder == "amf":
+        if "-b:v" in options:
+            label = "AMD AMF · VBR " + options[options.index("-b:v") + 1]
+        elif encoder == "amf":
             label = "AMD AMF · QP " + options[options.index("-qp_p") + 1]
         else:
             label = "CPU x264 · CRF " + options[options.index("-crf") + 1]
@@ -289,7 +300,7 @@ def perform(jid, pid, kind, args):
             "-c:a",
             "aac",
             "-b:a",
-            "192k" if args["quality"] != "high" else "256k",
+            "256k" if args["quality"] in ("optimized", "high") else "192k",
             "-movflags",
             "+faststart",
             "-progress",

@@ -98,12 +98,16 @@ try {
     buffer: Buffer.from('1\n00:00:03,000 --> 00:00:06,000\nPrvi\n'),
   })
   await expect(page.locator('.cs-block')).toHaveCount(1)
-  const profiles = ['high','standard','preview']
+  const profiles = ['optimized','high','standard','preview']
   let rendered = 0
   const render = async () => {
     await btn('Download').click()
-    if (process.env.AMF_SYNC)
-      await page.locator('.cs-style select').selectOption(profiles[rendered++ % 3])
+    if (process.env.AMF_SYNC) {
+      const select = page.locator('.cs-style select')
+      const profile = profiles[rendered++ % profiles.length]
+      if (rendered === 1) await expect(select).toHaveValue('optimized')
+      else await select.selectOption(profile)
+    }
     await btn('Renderuj video').click()
   }
   await render()
@@ -164,7 +168,7 @@ raise RuntimeError('No active render worker')
     if (process.env.AMF_SYNC) {
       const item=project.export.find(e=>e.id===current)
       expect(item.encoder).toBe('amf')
-      expect(item.quality).toBe(profiles[(i-1)%3])
+      expect(item.quality).toBe(profiles[(i-1)%profiles.length])
       console.log('AMF encoder verified',item.quality)
     }
     const rows = await jobs()
@@ -184,6 +188,14 @@ raise RuntimeError('No active render worker')
       video.avg_frame_rate,
       audio.codec_name,
     ]).toEqual([1920, 1080, '25/1', 'aac'])
+    if (process.env.AMF_SYNC) {
+      expect(video.codec_name).toBe('h264')
+      expect(video.pix_fmt).toBe('yuv420p')
+      const profile = profiles[(i - 1) % profiles.length]
+      if (profile === 'optimized') expect(rows[0].log).toContain('VBR 5586k')
+      if (profile === 'high') expect(rows[0].log).toContain('QP 12')
+      console.log('AMF streams', profile, video.bit_rate, audio.bit_rate)
+    }
     for (const stream of [video, audio])
       expect(Math.abs(Number(stream.duration) - 30)).toBeLessThan(0.1)
     const pixels = ff([

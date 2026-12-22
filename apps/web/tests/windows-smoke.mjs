@@ -758,14 +758,21 @@ with db.tx(True) as c:
   if(process.env.AMF_CASE){
     await expect(page.locator('.pe-render').first()).toContainText('AMD AMF')
     await expect(encoder).toHaveValue('amf')
+    const profile = page.locator('.pe-panel select').first()
+    await expect(profile).toHaveValue('optimized')
     await setEncoder('cpu')
+    await expect(profile).toHaveValue('high')
+    await expect(profile.locator('option[value=optimized]')).toHaveCount(0)
     await setEncoder('amf')
+    await expect(profile).toHaveValue('optimized')
+    await profile.selectOption('high')
     console.log('PASS publish encoder CPU and AMD AMF selection')
   }
   await page.locator('.pe-reels').getByRole('button', { name: 'Generiši' }).click()
   await expect(page.locator('.pe-render video')).toHaveCount(2, { timeout: 90000 })
   if(process.env.AMF_CASE){
     await expect(page.locator('.pe-render').first()).toContainText('AMD AMF')
+    await expect(page.locator('.pe-render').first()).toContainText('Visoki')
     console.log('PASS AMF preview and high quality individual export')
   }
   await page.locator('.pe-render').first().getByRole('button', { name: 'TikTok' }).click()
@@ -959,12 +966,13 @@ with db.tx(True) as c:
     await expect(label('Kraj reelsa (s)')).toHaveValue('2')
     const exportRequest = page.waitForRequest(r=>r.url().endsWith('/render') && r.method()==='POST')
     await btn('Generiši reels').click()
-    expect((await exportRequest).postDataJSON().quality).toBe('high')
+    expect((await exportRequest).postDataJSON().quality).toBe(process.env.AMF_CASE ? 'optimized' : 'high')
     await expect(page.locator('.pe-reels li')).toHaveCount(2)
     await expect(page.locator('.pe-render')).toHaveCount(3,{timeout:90000})
     await btn('Generiši sve (2)').click()
     await expect(page.locator('.pe-render')).toHaveCount(5,{timeout:120000})
     if(process.env.AMF_CASE){
+      await expect(page.locator('.pe-render').filter({hasText:'Optimizovano'})).toHaveCount(3)
       await expect(page.locator('.pe-render').filter({hasText:'AMD AMF'})).toHaveCount(5)
       await setEncoder('cpu')
       console.log('PASS AMF persisted through reload, direct reel and batch')

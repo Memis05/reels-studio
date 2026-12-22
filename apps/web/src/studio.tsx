@@ -45,6 +45,7 @@ import {
 } from 'lucide-react'
 import { api, root, source } from './api'
 import { Player } from './player'
+import { useRenderQuality } from './encoder'
 import { AiPanel, GeneratePanel, HighlightsPanel, Proposal, PublishPanel, Range } from './steps'
 import {
   CAPTION_DEFAULTS,
@@ -839,11 +840,12 @@ function StudioEditor({
     setTab('reel-layers')
     reveal()
   }
+  const direct = useRenderQuality('high')
   async function renderReel(preview: boolean) {
     if (!rclip) return
     if (!(await flushRows()) || !(await reel.flush())) return
     try {
-      await api(root(p) + '/render', 'POST', { ids: [rclip.id], preview, quality: preview ? 'standard' : 'high', confirm: true })
+      await api(root(p) + '/render', 'POST', { ids: [rclip.id], preview, quality: preview ? 'standard' : direct.quality, confirm: true })
       report(preview ? 'Testni preview reelsa (5 s) je u redu.' : 'Generisanje reelsa je pokrenuto.')
       client.invalidateQueries()
       await closeReel('publish')
@@ -936,7 +938,8 @@ function StudioEditor({
               <button className="pe-ghost sm" onClick={() => renderReel(true)}>
                 Testni preview
               </button>
-              <button className="pe-download" onClick={() => renderReel(false)}>
+              {direct.error && <small role="alert">{String(direct.error)}</small>}
+              <button className="pe-download" disabled={direct.pending} onClick={() => renderReel(false)}>
                 <Film size={15} /> Generiši reels
               </button>
             </>
@@ -1686,7 +1689,7 @@ function ExportPanel({
   render: (q: string, preview?: boolean) => void
   report: Report
 }) {
-  const [quality, setQuality] = useState('standard')
+  const { quality, setQuality, amf, pending, error } = useRenderQuality('standard')
   const exports = p.export.filter((e: Dict) => e.clip === clip.id).reverse()
   const active = jobs.filter(
     (j) => ['render', 'preview'].includes(j.kind) && ['queued', 'running'].includes(j.status),
@@ -1700,13 +1703,15 @@ function ExportPanel({
         renderuju istim alatom kao „Tačan render“ preview.
       </p>
       <Field label="Kvalitet">
-        <select value={quality} onChange={(e) => setQuality(e.target.value)}>
+        <select disabled={pending} value={quality} onChange={(e) => setQuality(e.target.value)}>
           <option value="preview">Brzi (manji fajl)</option>
           <option value="standard">Standardni</option>
-          <option value="high">Visoki (sporije)</option>
+          {amf && <option value="optimized">Optimizovano</option>}
+          <option value="high">{amf ? 'Visoki (maksimalni kvalitet)' : 'Visoki (sporije)'}</option>
         </select>
       </Field>
-      <button className="cs-accent wide" disabled={active.length>0} onClick={() => render(quality)}>
+      {error && <small role="alert">{String(error)}</small>}
+      <button className="cs-accent wide" disabled={pending || active.length>0} onClick={() => render(quality)}>
         <Film size={16} /> Renderuj video
       </button>
       <button className="wide" disabled={active.length>0} onClick={() => render('preview', true)}>
@@ -1729,7 +1734,7 @@ function ExportPanel({
           <div>
             <b>{e.kind === 'preview' ? 'Preview' : 'Finalni MP4'}</b>
             <small>
-              {e.meta?.width}×{e.meta?.height} · {stamp(e.meta?.duration || 0, false)} · {e.quality} · {e.encoder === 'amf' ? 'AMD AMF' : 'CPU x264'}
+              {e.meta?.width}×{e.meta?.height} · {stamp(e.meta?.duration || 0, false)} · {e.quality === 'optimized' ? 'Optimizovano' : e.quality} · {e.encoder === 'amf' ? 'AMD AMF' : 'CPU x264'}
             </small>
             <div className="cs-links">
               <a href={'/api' + root(p) + '/exports/' + e.id + '?download=true'} download>

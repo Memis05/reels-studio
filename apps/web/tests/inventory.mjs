@@ -33,6 +33,7 @@ if (process.argv.includes('--review')) {
       [
         'model',
         'model-loopback',
+        'amf-sync',
         'provider-controls',
         'update-controls',
       ].includes(test) &&

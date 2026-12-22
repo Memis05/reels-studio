@@ -385,7 +385,7 @@ function SystemInfo() {
       <Row label="Slobodan disk">{(s.disk/2**30).toFixed(1)} GiB</Row>
       <Row label="Slobodan RAM">{(s.ram / 2 ** 30).toFixed(1)} GB</Row>
       <Row label="GPU" hint={gpuHint}>{hw?.adapters.join(', ') || s.gpu || (hw ? 'Nema podataka o adapteru' : '…')}</Row>
-      <Row label="Video enkoder" hint="Važi za nove izvoze i preglede u svim projektima. AMD AMF može napraviti veći MP4.">
+      <Row label="Video enkoder" hint="Važi za nove izvoze i preglede u svim projektima. AMD AMF za izvoz koristi profil Optimizovano kao početni izbor.">
         <EncoderSelect />
       </Row>
       <Row label="FFmpeg">{s.ffmpeg || 'Nedostaje'}</Row>

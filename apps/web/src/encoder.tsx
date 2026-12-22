@@ -28,6 +28,19 @@ export function useSavingEncoder() {
   return useIsMutating({ mutationKey: key }) > 0
 }
 
+export function useRenderQuality(cpuDefault: 'standard' | 'high') {
+  const selected = useEncoder()
+  const saving = useSavingEncoder()
+  const encoder = selected.data?.encoder
+  const amf = encoder === 'amf'
+  const [choice, setChoice] = React.useState<string>()
+  React.useEffect(() => setChoice(undefined), [encoder])
+  return {
+    amf, quality: choice ?? (amf ? 'optimized' : cpuDefault), setQuality: setChoice,
+    pending: saving || !encoder, error: selected.error,
+  }
+}
+
 export function EncoderSelect() {
   const client = useQueryClient()
   const selected = useEncoder()

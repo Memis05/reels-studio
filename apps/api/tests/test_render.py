@@ -188,18 +188,29 @@ def test_encoder_preference_and_batch_snapshot(client, project, monkeypatch, tmp
         return db.uid()
     monkeypatch.setattr(render, "enqueue", capture)
     ids = [client.post(project + "/clips", json={"end": 1}).json()["id"] for _ in range(2)]
-    body = {"ids": ids, "confirm": True, "quality": "high"}
+    default = {"ids": ids, "confirm": True}
+    client.post(project + "/render", json=default).raise_for_status()
+    assert [job["quality"] for job in captured] == ["optimized"] * 2
+    captured.clear()
+    body = {**default, "quality": "high"}
     client.post(project + "/render", json=body).raise_for_status()
     monkeypatch.setattr(speech, "gpu_diagnostics", lambda: {"encoders": {}})
     assert client.post(project + "/render", json=body).status_code == 400
     assert client.put(url, json={"encoder": "cpu"}).is_success
     assert settings.load()["codex_effort"] == "medium"
     client.post(project + "/render", json=body).raise_for_status()
+    assert [job["quality"] for job in captured] == ["high"] * 4
+    assert client.post(project + "/render", json={**default, "quality": "optimized"}).status_code == 400
     assert [job["encoder"] for job in captured] == ["amf", "amf", "cpu", "cpu"]
 
 
 def test_amf_encoder_profiles():
     from studio.render import video_options
+    assert video_options("amf", "optimized") == [
+        "-c:v", "h264_amf", "-quality", "quality", "-pix_fmt", "nv12",
+        "-rc", "vbr_peak", "-b:v", "5586k", "-maxrate", "12500k",
+        "-bufsize", "10000k", "-vbaq", "0", "-g", "250",
+    ]
     for profile, qp in (("high", 12), ("standard", 16), ("preview", 22)):
         opts = video_options("amf", profile)
         assert "h264_amf" in opts and "-crf" not in opts and "libx264" not in opts

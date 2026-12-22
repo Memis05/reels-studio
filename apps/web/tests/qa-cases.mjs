@@ -39,10 +39,16 @@ export const native = [
 ]
 export const checks = [
   [
+    'amf-sync',
+    'AMF encoder verified optimized',
+    'Default AMF profile in full video export survived interruption and produced an optimized MP4 on retry',
+    'studio-c2bf423b45-1',
+  ],
+  [
     'publish',
     'PASS AMF persisted through reload, direct reel and batch',
-    'Selected AMD in System, switched to CPU and back in Publish, completed preview, individual and batch AMF exports, restored CPU',
-    'encoder-1be2e9272c-1 encoder-a9f3d8ab10-1 encoder-b514646342-1',
+    'Selected AMD in System, switched to CPU and back in Publish, completed preview, individual high and optimized direct and batch AMF exports, restored CPU',
+    'steps-ef52045636-1 encoder-1be2e9272c-1 encoder-a9f3d8ab10-1 encoder-b514646342-1',
   ],
   [
     'provider-controls',
@@ -432,7 +438,7 @@ export const checks = [
     'assets',
     'PASS local publish options',
     'Platform pressed states and HTTPS links, real SRT content, decoded MP4, quality selector values',
-    'steps-6fcfc2899e-1 steps-92714f931d-1 steps-86145cdba0-1 steps-af5dd363cb-1 steps-4610cc559a-1 steps-14c0ace26d-1 steps-a789fa1992-1',
+    'steps-6fcfc2899e-1 steps-92714f931d-1 steps-86145cdba0-1 steps-2b55950bfe-1 steps-4610cc559a-1 steps-14c0ace26d-1 steps-a789fa1992-1',
   ],
   [
     'assets',
@@ -697,7 +703,7 @@ export const checks = [
     'studio',
     'PASS preset preview preview',
     'Fast and high finals decoded and preview 5s',
-    'studio-165f497186-1 studio-a7302f288b-1 studio-7e597eebec-1 studio-099317811e-1',
+    'studio-165f497186-1 studio-a7302f288b-1 studio-0afc5c5778-1 studio-099317811e-1',
   ],
   [
     'lifecycle',

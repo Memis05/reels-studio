@@ -150,7 +150,7 @@ def gpu_diagnostics():
             options = ["-c:v", encoder]
             if encoder == "h264_amf":
                 from .render import video_options
-                options = video_options("amf", "high")
+                options = video_options("amf", "optimized")
             media.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i",
                        "testsrc2=s=640x360:r=25", "-frames:v", "4", "-an",
                        *options, "-f", "null", "-"], 15)

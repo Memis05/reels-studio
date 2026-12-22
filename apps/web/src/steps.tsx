@@ -1,5 +1,5 @@
 /** Panels for the five project steps shown in the right-hand off-canvas of the project editor. */
-import { EncoderSelect, useSavingEncoder } from './encoder'
+import { EncoderSelect, useRenderQuality } from './encoder'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -802,8 +802,7 @@ export function PublishPanel({
   const ids = new Set(reels.map((c) => c.id))
   const renders: Dict[] = [...p.export].filter((e: Dict) => ids.has(e.clip)).reverse()
   const running = jobs.filter((j) => j.kind === 'render' && live(j))
-  const [quality, setQuality] = useState('high')
-  const savingEncoder = useSavingEncoder()
+  const { quality, setQuality, amf, pending: savingEncoder } = useRenderQuality('high')
   const render = (ids: string[]) =>
     act(() => api(root(p) + '/render', 'POST', { ids, quality, confirm: true }), 'Generisanje reelsa je pokrenuto.')
   return (
@@ -811,17 +810,18 @@ export function PublishPanel({
       <Section title="Generisanje" hint="Reels se renderuje lokalno sa titlovima, layerima, introm i outrom.">
         <label className="pe-field">
           <span>Kvalitet</span>
-          <select value={quality} onChange={(e) => setQuality(e.target.value)}>
+          <select disabled={savingEncoder} value={quality} onChange={(e) => setQuality(e.target.value)}>
             <option value="preview">Brzi</option>
             <option value="standard">Standardni</option>
-            <option value="high">Visoki</option>
+            {amf && <option value="optimized">Optimizovano</option>}
+            <option value="high">{amf ? 'Visoki (maksimalni kvalitet)' : 'Visoki'}</option>
           </select>
         </label>
         <div className="pe-field">
           <span>Video enkoder</span>
           <EncoderSelect />
         </div>
-        <p className="pe-hint">Izbor važi za sve projekte. Visoki kvalitet može povećati fajl.</p>
+        <p className="pe-hint">Enkoder važi za sve projekte. {amf && 'Optimizovano cilja 5,59 Mb/s. '}Visoki kvalitet može povećati fajl.</p>
         {!reels.length && (
           <p className="pe-hint">Još nema reelsa. Napravite ga iz highlights prijedloga u koraku 4.</p>
         )}
@@ -885,6 +885,8 @@ function Rendered({ p, e, act }: { p: any; e: Dict; act: ReturnType<typeof useAc
         <small>
           {e.kind === 'preview' ? 'Testni preview · ' : ''}
           {e.meta?.width}×{e.meta?.height} · {fmt(e.meta?.duration || 0)} · {e.encoder === 'amf' ? 'AMD AMF' : 'CPU x264'}
+          {e.quality === 'optimized' && ' · Optimizovano'}
+          {e.quality === 'high' && ' · Visoki'}
         </small>
         <div className="pe-row">
           <a className="pe-ghost sm" href={url + '?download=true'} download>
