@@ -1,6 +1,7 @@
 import React, { forwardRef, useState } from 'react'
 import { api, root, source } from './api'
 import { decoder, streamable, forceCpu } from './decoder'
+import { useRate } from './speed'
 
 type Props = React.VideoHTMLAttributes<HTMLVideoElement> & { project: any }
 export const Player = forwardRef<HTMLVideoElement, Props>(function Player(
@@ -13,6 +14,7 @@ export const Player = forwardRef<HTMLVideoElement, Props>(function Player(
     [failed, setFailed] = useState(false)
   const element = React.useRef<HTMLVideoElement>(null)
   React.useImperativeHandle(ref, () => element.current!, [])
+  useRate(element)
   const cancelled = React.useRef(false)
   React.useEffect(() => {
     const player = element.current

@@ -3,6 +3,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { CheckSquare, Clapperboard, Pause, Pencil, Play, Search, Sparkles, Trash2, X } from 'lucide-react'
 import { root, source } from './api'
 import { Player } from './player'
+import { NumberField } from './captions'
+import { SpeedSelect } from './speed'
 import { fmt } from './steps'
 
 type Dict = Record<string, any>
@@ -268,7 +270,7 @@ function PreviewModal({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close()
-      else if (e.code === 'Space') {
+      else if (e.code === 'Space' && (e.target as HTMLElement).tagName !== 'OPTION') {
         e.preventDefault()
         e.stopPropagation()
         toggle()
@@ -293,6 +295,11 @@ function PreviewModal({
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
   }, [s.end])
+  function move(offset: number) {
+    const target = s.start + offset
+    setT(target)
+    if (video.current) video.current.currentTime = target
+  }
   function toggle() {
     const v = video.current
     if (!v) return
@@ -342,15 +349,21 @@ function PreviewModal({
             max={len}
             step={0.05}
             value={Math.max(0, Math.min(len, t - s.start))}
-            onChange={(e) => {
-              const target = s.start + e.currentTarget.valueAsNumber
-              setT(target)
-              if (video.current) video.current.currentTime = target
-            }}
+            onChange={(e) => move(e.currentTarget.valueAsNumber)}
+          />
+          <NumberField
+            label="Pozicija u sekundama"
+            value={Math.max(0, Math.min(len, t - s.start))}
+            min={0}
+            max={len}
+            step={0.01}
+            unit="s"
+            onChange={move}
           />
           <span className="pe-modal-time">
             {fmt(Math.max(0, t - s.start))} / {fmt(len)}
           </span>
+          <SpeedSelect />
         </div>
         {(s.hook || s.description) && (
           <div className="pe-modal-text">

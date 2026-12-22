@@ -259,6 +259,37 @@
 .cs .cs-chip:hover {
   border-color: var(--cs-accent2);
 }
+.cs .cs-chip.live {
+  background: rgba(62, 198, 240, 0.28);
+}
+.cs .cs-chip.picked {
+  border-color: var(--cs-accent);
+  color: #fff;
+}
+.cs .cs-chip.add {
+  display: grid;
+  place-items: center;
+  padding: 2px 6px;
+  border-style: dashed;
+  background: transparent;
+}
+.cs-word-tools {
+  flex-basis: 100%;
+  display: flex;
+  gap: 4px;
+  padding-top: 4px;
+}
+.cs .cs-word-tools button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+}
+.cs .cs-word-tools button:disabled {
+  opacity: 0.4;
+}
 .cs-chip-input {
   width: 90px;
   padding: 2px 6px !important;
@@ -425,15 +456,31 @@
   height: 34px;
   padding: 2px;
 }
-.cs-slider span {
+.cs-slider-head {
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
-.cs-slider b {
-  color: var(--cs-text);
-  font-weight: 400;
+.cs-num {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
-.cs-slider input {
+.cs.pe .cs-num input {
+  padding: 2px 5px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cs-num small {
+  min-width: 11px;
+  color: var(--cs-muted);
+  font-size: 11.5px;
+}
+.cs-slider input[type='range'] {
   accent-color: var(--cs-accent);
   padding: 0;
   border: 0;
@@ -681,11 +728,16 @@
 }
 .cs-inner {
   position: relative;
+  cursor: grab;
+  user-select: none;
+}
+.cs-inner.panning,
+.cs-inner.panning * {
+  cursor: grabbing !important;
 }
 .cs-ruler {
   position: relative;
   height: 32px;
-  cursor: col-resize;
   border-bottom: 1px solid var(--cs-line);
   background-image: radial-gradient(circle, #3a3e4b 1px, transparent 1.4px);
   background-size: 12px 6px;
@@ -784,7 +836,6 @@
   margin: 0 12px 0 0;
   background-repeat: no-repeat;
   background-color: #111318;
-  cursor: pointer;
 }
 .cs-film-sel {
   position: absolute;
@@ -793,9 +844,6 @@
   border: 3px solid #fff;
   border-radius: 8px;
   pointer-events: none;
-}
-.cs-track.audio {
-  cursor: pointer;
 }
 .cs-track.audio canvas {
   position: absolute;

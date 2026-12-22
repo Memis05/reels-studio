@@ -35,6 +35,8 @@ import {
   X,
   Clapperboard,
   ArrowLeft,
+  ArrowRight,
+  Pencil,
   Crop,
   Layers,
   Library,
@@ -45,6 +47,7 @@ import {
 } from 'lucide-react'
 import { api, root, source } from './api'
 import { Player } from './player'
+import { ResultVideo, SpeedSelect } from './speed'
 import { useRenderQuality } from './encoder'
 import { AiPanel, GeneratePanel, HighlightsPanel, Proposal, PublishPanel } from './steps'
 import { clock, Edge, GAP, moveEdge, Range, RangeMenu } from './timerange'
@@ -55,12 +58,14 @@ import {
   ColorRow,
   Field,
   Group,
+  NumberField,
   PRESETS,
   Seg,
   Slider,
   Word,
   captionAt,
   retime as retimeText,
+  timedWords,
   useFont,
 } from './captions'
 import {
@@ -72,7 +77,9 @@ import {
   reveal,
   ReelStage,
   ReelState,
+  Step,
   bumperLength,
+  edits,
   layerName,
   newLayer,
   useCatalog,
@@ -92,7 +99,8 @@ const STEPS = [
 ] as const
 const REEL_TABS = [
   ['reel-clip', Crop, 'Isječak', 'Trajanje, format i kadar'],
-  ['reel-captions', Type, 'Titlovi', 'Stil i pattern titlova'],
+  ['reel-text', TextCursorInput, 'Tekst titlova', 'Ispravi, dodaj ili obriši riječi dok slušaš reels'],
+  ['reel-captions', Type, 'Stil titlova', 'Izgled i pattern titlova'],
   ['reel-library', Library, 'Biblioteka', 'Intro, outro, overlay i fontovi'],
   ['reel-layers', Layers, 'Layeri', 'Tekst, naslovi i oblici preko videa'],
 ] as const
@@ -259,11 +267,12 @@ function useJobs(pid: string) {
 
 function useHistory(initial: Seg[]) {
   const [rows, setRows] = useState<Seg[]>(initial)
-  const past = useRef<Seg[][]>([]),
-    future = useRef<Seg[][]>([])
+  const past = useRef<Step<Seg[]>[]>([]),
+    future = useRef<Step<Seg[]>[]>([])
   const commit = useCallback((next: Seg[], previous?: Seg[]) => {
+    const at = ++edits.n
     setRows((cur) => {
-      past.current.push(previous || cur)
+      past.current.push({ value: previous || cur, at })
       if (past.current.length > 200) past.current.shift()
       future.current = []
       return [...next].sort((a, b) => a.start - b.start || a.id - b.id)
@@ -274,16 +283,16 @@ function useHistory(initial: Seg[]) {
     setRows((cur) => {
       const prev = past.current.pop()
       if (!prev) return cur
-      future.current.push(cur)
-      return prev
+      future.current.push({ value: cur, at: prev.at })
+      return prev.value
     })
   }, [])
   const redo = useCallback(() => {
     setRows((cur) => {
       const next = future.current.pop()
       if (!next) return cur
-      past.current.push(cur)
-      return next
+      past.current.push({ value: cur, at: next.at })
+      return next.value
     })
   }, [])
   const reset = useCallback((next: Seg[]) => {
@@ -483,7 +492,7 @@ function StudioEditor({
       const id=Number(el.dataset.segment)
       const row=rows.find(r=>r.id===id)
       if(!row)return
-      const text=el.dataset.word===undefined?el.value:textOf(row.words.map((w,i)=>i===Number(el.dataset.word)?{...w,word:' '+el.value}:w))
+      const text=el.dataset.word===undefined?el.value:textOf(timedWords(row).map((w,i)=>i===Number(el.dataset.word)?{...w,word:' '+el.value}:w))
       setTyping(text===row.text?null:{id,text})
     }
     const reset=(e:Event)=>{if((e.target as HTMLElement).dataset?.segment)setTyping(null)}
@@ -597,10 +606,29 @@ function StudioEditor({
   }
   function editWord(s: Seg, i: number, value: string) {
     const v = value.trim()
+    const all = timedWords(s)
+    if (v === all[i]?.word.trim()) return
     const words = v
-      ? s.words.map((w, j) => (j === i ? { ...w, word: (w.word.startsWith(' ') ? ' ' : '') + v } : w))
-      : s.words.filter((_, j) => j !== i)
+      ? all.map((w, j) => (j === i ? { ...w, word: (w.word.startsWith(' ') ? ' ' : '') + v } : w))
+      : all.filter((_, j) => j !== i)
     if (!words.length) return remove(s.id)
+    const text = textOf(words)
+    // Several words typed over one share its time, so each is highlighted on its own.
+    updateSeg(s.id, { words: /\s/.test(v) ? retimeText({ ...s, words: all }, text) : words, text })
+  }
+  /** Insert text before word `i`; it takes its time from the pause there or from its neighbours. */
+  function addWord(s: Seg, i: number, value: string) {
+    if (!value.trim()) return
+    const parts = timedWords(s).map((w) => w.word.trim())
+    parts.splice(i, 0, value.trim())
+    editText(s, parts.join(' '))
+  }
+  /** Swap a word with its neighbour. The times stay in place, because the speech itself does not change. */
+  function moveWord(s: Seg, i: number, by: number) {
+    const words = timedWords(s).map((w) => ({ ...w }))
+    const other = words[i + by]
+    if (!other) return
+    ;[words[i].word, other.word] = [other.word, words[i].word]
     updateSeg(s.id, { words, text: textOf(words) })
   }
   function remove(id: number | null) {
@@ -648,14 +676,44 @@ function StudioEditor({
     const id = nextId()
     hist.commit([...rows, { id, start, end, text: 'Novi titl', words: [] }])
     select(id)
-    setTab('captions')
+    setTab(rclip ? 'reel-text' : 'captions')
   }
+
+  // In a reel both the captions and the reel can change; undo goes through them in the order they were made.
+  const reelFrom = useRef(0)
+  const lastEdit = (h: { past: React.RefObject<Step<unknown>[]> }) => h.past.current.at(-1)?.at ?? 0
+  function undoReel() {
+    const text = lastEdit(hist)
+    if (text > reelFrom.current && text > lastEdit(reel)) hist.undo()
+    else reel.undo()
+  }
+  function redoReel() {
+    const after = Math.max(reelFrom.current, lastEdit(hist), lastEdit(reel))
+    const next = (h: { future: React.RefObject<Step<unknown>[]> }) => {
+      const at = h.future.current.at(-1)?.at ?? 0
+      return at > after ? at : Infinity
+    }
+    const text = next(hist),
+      clip = next(reel)
+    if (text < clip) hist.redo()
+    else if (clip < Infinity) reel.redo()
+  }
+
+  // While a reel plays, the text panel follows the speaker: the selection ends with its caption,
+  // unless something is being typed.
+  const activeId = activeIndex >= 0 ? rows[activeIndex].id : null
+  useEffect(() => {
+    if (!playing || !rclip || selected == null || activeId == null || activeId === selected) return
+    if (!typingInList()) select(null)
+  }, [playing, activeId])
 
   // Keyboard shortcuts.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable) return
+      // Space keeps controlling playback after the speed was chosen.
+      const speed = el.tagName === 'SELECT' && e.code === 'Space' && el.closest('.pe-speed')
+      if ((['INPUT', 'TEXTAREA', 'SELECT', 'OPTION'].includes(el.tagName) && !speed) || el.isContentEditable) return
       if (document.querySelector('.pe-modal')) return
       if (e.code === 'Space') {
         e.preventDefault()
@@ -664,15 +722,16 @@ function StudioEditor({
         const key = e.key.toLowerCase()
         if ((e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y')) {
           e.preventDefault()
-          if (key === 'y' || e.shiftKey) reel.redo()
-          else reel.undo()
+          if (key === 'y' || e.shiftKey) redoReel()
+          else undoReel()
         } else if (key === 'i' && !e.ctrlKey) markIn()
         else if (key === 'o' && !e.ctrlKey) markOut()
         else if (key === 'c' && !e.ctrlKey && !e.metaKey) setClean((v) => !v)
         else if (e.key === 'Delete' && rclip.layers.some((l: Dict) => l.id === rtarget)) {
           reel.commit((c) => ({ ...c, layers: c.layers.filter((l: Dict) => l.id !== rtarget) }))
           rchoose('crop')
-        } else if (e.key === 'ArrowLeft') seek(time - (e.shiftKey ? 5 : 1 / 25))
+        } else if (e.key === 'Delete' && tab === 'reel-text') remove(selected)
+        else if (e.key === 'ArrowLeft') seek(time - (e.shiftKey ? 5 : 1 / 25))
         else if (e.key === 'ArrowRight') seek(time + (e.shiftKey ? 5 : 1 / 25))
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault()
@@ -751,7 +810,8 @@ function StudioEditor({
     settings: 'Stil i postavke titlova',
     export: 'Preuzmi cijeli video',
     'reel-clip': 'Reels · Isječak',
-    'reel-captions': 'Reels · Titlovi',
+    'reel-text': 'Reels · Tekst titlova',
+    'reel-captions': 'Reels · Stil titlova',
     'reel-library': 'Reels · Biblioteka',
     'reel-layers': 'Reels · Layeri',
   }
@@ -760,6 +820,8 @@ function StudioEditor({
     const c = clips.find((x: Dict) => x.id === id)
     video.current?.pause()
     rchoose('crop')
+    select(null)
+    reelFrom.current = edits.n
     sessionStorage.setItem('reels.open.' + p.id, id)
     setReelId(id)
     setTab('reel-clip')
@@ -857,19 +919,24 @@ function StudioEditor({
   const chooseTarget = (t: string) => {
     rchoose(t)
     if (!tab) return
-    if (t === 'captions') setTab('reel-captions')
+    if (t === 'captions') {
+      if (tab === 'reel-text') select(activeId)
+      else setTab('reel-captions')
+    }
     else if (t !== 'crop') setTab('reel-layers')
   }
 
   const reels = p.clip.filter((c: Dict) => !c.social?.studio)
   const gallery = !rclip && tab === 'highlights'
   const analysing = jobs.some((j) => j.kind === 'analysis' && ['queued', 'running'].includes(j.status))
+  // The reels editor saves the reel and, when its text is corrected, the captions.
+  const reelSave = (['error', 'saving', 'dirty'] as const).find((s) => s === reel.state || s === saveState) ?? 'saved'
   const reelStatus =
-    reel.state === 'error'
-      ? 'Greška pri spremanju reelsa'
-      : reel.state === 'saving'
+    reelSave === 'error'
+      ? 'Greška pri spremanju ' + (reel.state === 'error' ? 'reelsa' : 'titlova')
+      : reelSave === 'saving'
         ? 'Spremanje…'
-        : reel.state === 'dirty'
+        : reelSave === 'dirty'
           ? 'Nespremljene izmjene'
           : 'Reels spremljen'
 
@@ -909,13 +976,13 @@ function StudioEditor({
           ))}
           {rclip ? (
             <>
-              <span className={'pe-icon pe-save ' + reel.state} title={reelStatus} aria-label={reelStatus}>
-                {reel.state === 'saving' ? <Loader2 size={16} className="pe-spin" /> : <Check size={16} />}
+              <span className={'pe-icon pe-save ' + reelSave} title={reelStatus} aria-label={reelStatus}>
+                {reelSave === 'saving' ? <Loader2 size={16} className="pe-spin" /> : <Check size={16} />}
               </span>
-              <button className="pe-icon" aria-label="Poništi" title="Poništi (Ctrl+Z)" onClick={reel.undo}>
+              <button className="pe-icon" aria-label="Poništi" title="Poništi (Ctrl+Z)" onClick={undoReel}>
                 <Undo2 size={16} />
               </button>
-              <button className="pe-icon" aria-label="Ponovi" title="Ponovi (Ctrl+Shift+Z)" onClick={reel.redo}>
+              <button className="pe-icon" aria-label="Ponovi" title="Ponovi (Ctrl+Shift+Z)" onClick={redoReel}>
                 <Redo2 size={16} />
               </button>
               <button
@@ -1060,6 +1127,7 @@ function StudioEditor({
             <button className="pe-play" aria-label={playing ? 'Pauza' : 'Reprodukuj reels'} onClick={toggle}>
               {playing ? <Pause size={17} /> : <Play size={17} />}
             </button>
+            <SpeedSelect />
             <span className="pe-reel-time">
               {stamp(Math.max(0, time - rclip.start))} / {stamp(rclip.end - rclip.start)}
             </span>
@@ -1084,6 +1152,7 @@ function StudioEditor({
             <button className="pe-play" aria-label={playing ? 'Pauza' : 'Reprodukuj'} onClick={toggle}>
               {playing ? <Pause size={17} /> : <Play size={17} />}
             </button>
+            <SpeedSelect />
           </section>
         )}
         {gallery && (
@@ -1111,7 +1180,9 @@ function StudioEditor({
               </button>
             </div>
             {rclip && tab === 'reel-clip' && <ClipPanel p={p} reel={reel} report={report} time={time} />}
-            {rclip && tab === 'reel-captions' && <CaptionsPanel p={p} reel={reel} studio={clip} />}
+            {rclip && tab === 'reel-captions' && (
+              <CaptionsPanel p={p} reel={reel} studio={clip} editText={() => setTab('reel-text')} />
+            )}
             {rclip && tab === 'reel-library' && (
               <LibraryPanel p={p} reel={reel} report={report} choose={chooseTarget} />
             )}
@@ -1140,22 +1211,30 @@ function StudioEditor({
                 showCaptions={() => setTab('captions')}
               />
             )}
-            {tab === 'captions' && (
+            {(tab === 'captions' || (rclip && tab === 'reel-text')) && (
               <CaptionList
+                key={tab}
                 rows={rows}
+                time={time}
+                within={rclip && tab === 'reel-text' ? { start: rclip.start, end: rclip.end } : undefined}
+                split={split}
+                merge={merge}
                 filter={filter}
                 setFilter={setFilter}
-                activeId={activeIndex >= 0 ? rows[activeIndex].id : null}
+                activeId={activeId}
                 selected={selected}
                 select={select}
-                seek={seek}
+                // A caption that begins before the reel is played from the start of the reel.
+                seek={rclip ? (t) => seek(Math.max(rclip.start, Math.min(rclip.end - 0.04, t))) : seek}
                 editText={editText}
                 editWord={editWord}
+                addWord={addWord}
+                moveWord={moveWord}
                 updateSeg={updateSeg}
                 remove={remove}
                 add={add}
                 duration={duration}
-                openWhisper={() => setTab('generate')}
+                openWhisper={() => (rclip ? closeReel('generate') : setTab('generate'))}
                 proposals={proposals}
                 resolve={resolve}
               />
@@ -1232,14 +1311,19 @@ function StudioEditor({
         selected={target}
         select={(id) => {
           select(id)
-          if (id != null && !tab) setTab('captions')
+          if (id == null) return
+          if (rclip) {
+            rchoose('captions')
+            setTab('reel-text')
+          } else if (!tab) setTab('captions')
         }}
         hist={hist}
         split={split}
         merge={merge}
         add={add}
         remove={() => remove(target)}
-        playing={playing}
+        video={video}
+        toggle={toggle}
         range={!rclip && (tab === 'generate' || tab === 'ai' || tab === 'highlights') ? range : null}
         setRange={setRange}
         markRange={
@@ -1279,12 +1363,13 @@ function StudioEditor({
                 <Library size={16} /> Biblioteka
               </button>
               <button
-                disabled={!rclip.layers.some((l: Dict) => l.id === rtarget)}
+                disabled={!rclip.layers.some((l: Dict) => l.id === rtarget) && !(tab === 'reel-text' && selected != null)}
                 onClick={() => {
+                  if (!rclip.layers.some((l: Dict) => l.id === rtarget)) return remove(selected)
                   reel.commit((c) => ({ ...c, layers: c.layers.filter((l: Dict) => l.id !== rtarget) }))
                   rchoose('crop')
                 }}
-                title="Obriši odabrani layer (Delete)"
+                title="Obriši odabrani layer ili titl (Delete)"
               >
                 <Trash2 size={16} /> Obriši
               </button>
@@ -1298,8 +1383,8 @@ function StudioEditor({
             </>
           ) : undefined
         }
-        undo={rclip ? reel.undo : hist.undo}
-        redo={rclip ? reel.redo : hist.redo}
+        undo={rclip ? undoReel : hist.undo}
+        redo={rclip ? redoReel : hist.redo}
         highlights={
           gallery
             ? {
@@ -1322,8 +1407,19 @@ function StudioEditor({
   )
 }
 
+/** Something is being typed in the caption list, so it must not move or change selection. */
+const typingInList = () => {
+  const el = document.activeElement
+  return !!el && ['INPUT', 'TEXTAREA'].includes(el.tagName) && !!el.closest('.cs-list')
+}
+
 function CaptionList(props: {
   rows: Seg[]
+  time: number
+  /** Show only captions inside this part of the recording (the open reel). */
+  within?: { start: number; end: number }
+  split: () => void
+  merge: () => void
   filter: string
   setFilter: (s: string) => void
   activeId: number | null
@@ -1332,6 +1428,8 @@ function CaptionList(props: {
   seek: (t: number) => void
   editText: (s: Seg, t: string) => void
   editWord: (s: Seg, i: number, v: string) => void
+  addWord: (s: Seg, i: number, v: string) => void
+  moveWord: (s: Seg, i: number, by: number) => void
   updateSeg: (id: number, p: Partial<Seg>) => void
   remove: (id: number) => void
   add: () => void
@@ -1340,14 +1438,28 @@ function CaptionList(props: {
   proposals: Map<number, Dict>
   resolve: (ids: string[], ok: boolean) => void
 }) {
-  const { rows, activeId, selected, proposals, resolve } = props
+  const { rows, activeId, selected, resolve, within } = props
+  const inside = (s: Seg) => !within || s.id === selected || (s.end > within.start && s.start < within.end)
+  const shown = within ? rows.filter(inside) : rows
+  const proposals = within
+    ? new Map([...props.proposals].filter(([id]) => shown.some((s) => s.id === id)))
+    : props.proposals
   const [onlyAi, setOnlyAi] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (activeId == null || selected != null) return
+    if (activeId == null || selected != null || typingInList()) return
     const el = list.current?.querySelector('[data-active="true"]') as HTMLElement | null
     el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [activeId, selected])
+  // Selecting on the timeline brings the card into view, once more after it has opened.
+  useEffect(() => {
+    if (selected == null) return
+    const show = () =>
+      list.current?.querySelector('.cs-card.selected')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    show()
+    const t = setTimeout(show, 280)
+    return () => clearTimeout(t)
+  }, [selected])
   if (!rows.length)
     return (
       <div className="cs-empty">
@@ -1372,8 +1484,26 @@ function CaptionList(props: {
           value={props.filter}
           onChange={(e) => props.setFilter(e.target.value)}
         />
-        <span>{rows.length} titlova</span>
+        <span>{shown.length} titlova</span>
       </div>
+      {within && (
+        <div className="pe-text-tools">
+          <button className="pe-ghost sm" onClick={props.add} title="Dodaj titl na poziciji playheada">
+            <Plus size={13} /> Dodaj titl
+          </button>
+          <button className="pe-ghost sm" onClick={props.split} title="Podijeli titl na playheadu">
+            <Scissors size={13} /> Podijeli
+          </button>
+          <button className="pe-ghost sm" onClick={props.merge} title="Spoji sa sljedećim titlom">
+            <Merge size={13} /> Spoji
+          </button>
+          <p className="pe-hint">
+            {shown.length
+              ? 'Kliknite na titl ovdje ili na timeline-u. Ispravke se vide odmah i važe za cijeli projekat.'
+              : 'U ovom dijelu snimka nema titlova.'}
+          </p>
+        </div>
+      )}
       {proposals.size > 0 && (
         <div className="pe-ai-bar">
           <Sparkles size={14} />
@@ -1391,6 +1521,7 @@ function CaptionList(props: {
       <div className="cs-list" ref={list}>
         {rows.map(
           (s, i) =>
+            inside(s) &&
             (!q || s.text.toLowerCase().includes(q)) &&
             (!onlyAi || proposals.has(s.id)) && (
               <CaptionCard
@@ -1400,6 +1531,7 @@ function CaptionList(props: {
                 s={s}
                 n={i + 1}
                 active={s.id === activeId}
+                now={s.id === activeId ? props.time : null}
                 selected={s.id === selected}
               />
             ),
@@ -1418,6 +1550,9 @@ function CaptionCard({
   seek,
   editText,
   editWord,
+  addWord,
+  moveWord,
+  now,
   updateSeg,
   remove,
   proposal,
@@ -1428,11 +1563,15 @@ function CaptionCard({
   s: Seg
   n: number
   active: boolean
+  /** Playback time while this caption is on screen. */
+  now: number | null
   selected: boolean
   select: (n: number | null) => void
   seek: (t: number) => void
   editText: (s: Seg, t: string) => void
   editWord: (s: Seg, i: number, v: string) => void
+  addWord: (s: Seg, i: number, v: string) => void
+  moveWord: (s: Seg, i: number, by: number) => void
   updateSeg: (id: number, p: Partial<Seg>) => void
   remove: (id: number) => void
 }) {
@@ -1440,19 +1579,58 @@ function CaptionCard({
   const [draft, setDraft] = useState<string | null>(null)
   const text = draft ?? s.text
   const setText = (v: string) => setDraft(v)
+  // Selected word, the word being rewritten and the place where a new word is being typed.
+  const [word, setWord] = useState<number | null>(null)
   const [wordEdit, setWordEdit] = useState<number | null>(null)
+  const [insert, setInsert] = useState<number | null>(null)
   // Keep the timing row mounted briefly after deselection so it can animate closed.
   const [closing, setClosing] = useState(false)
   const [wasSelected, setWasSelected] = useState(selected)
   if (wasSelected !== selected) {
     setWasSelected(selected)
     setClosing(!selected)
+    if (!selected) {
+      setWord(null)
+      setInsert(null)
+    }
   }
   React.useEffect(() => {
     if (!closing) return
     const t = setTimeout(() => setClosing(false), 260)
     return () => clearTimeout(t)
   }, [closing])
+  // Captions without word times (SRT) get estimated ones, so their words can be edited the same way.
+  const words = s.words.length || selected || closing ? timedWords(s) : []
+  let spoken = -1
+  if (now != null) words.forEach((w, i) => w.start <= now && (spoken = i))
+  const picked = word != null && word < words.length ? word : null
+  function drop(i: number) {
+    editWord(s, i, '')
+    setWord(words.length > 1 ? Math.min(i, words.length - 2) : null)
+  }
+  const adder = (
+    <input
+      key="new"
+      autoFocus
+      className="cs-chip-input"
+      aria-label="Nova riječ"
+      placeholder="Nova riječ"
+      onClick={(e) => e.stopPropagation()}
+      onBlur={(e) => {
+        if (insert == null) return
+        addWord(s, insert, e.target.value)
+        if (e.target.value.trim()) setWord(insert)
+        setInsert(null)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+        if (e.key === 'Escape') {
+          e.currentTarget.value = ''
+          e.currentTarget.blur()
+        }
+      }}
+    />
+  )
   return (
     <article
       className={'cs-card' + (selected ? ' selected' : '') + (active ? ' active' : '') + (proposal ? ' has-ai' : '')}
@@ -1466,45 +1644,89 @@ function CaptionCard({
     >
       <span className="cs-n">{n}</span>
       <div className="cs-card-main">
-        {s.words.length > 0 && (
+        {words.length > 0 && (
           <div className="cs-chips-wrap">
           <div className="cs-chips">
-            {s.words.map((w, i) =>
-              wordEdit === i ? (
-                <input
-                  key={i}
-                  autoFocus
-                  className="cs-chip-input"
-                  data-segment={s.id}
-                  data-word={i}
-                  defaultValue={w.word.trim()}
-                  onBlur={(e) => {
-                    editWord(s, i, e.target.value)
-                    setWordEdit(null)
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                    if (e.key === 'Escape') setWordEdit(null)
-                  }}
-                />
-              ) : (
-                <button
-                  key={i}
-                  className="cs-chip"
-                  title={stamp(w.start) + ' – ' + stamp(w.end) + ' · dvoklik za izmjenu'}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    select(s.id)
-                    seek(w.start + 0.001)
-                  }}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation()
-                    setWordEdit(i)
-                  }}
-                >
-                  {w.word.trim()}
+            {words.map((w, i) => (
+              <React.Fragment key={i}>
+                {insert === i && adder}
+                {wordEdit === i ? (
+                  <input
+                    autoFocus
+                    className="cs-chip-input"
+                    aria-label="Izmjena riječi"
+                    data-segment={s.id}
+                    data-word={i}
+                    defaultValue={w.word.trim()}
+                    onClick={(e) => e.stopPropagation()}
+                    onBlur={(e) => {
+                      editWord(s, i, e.target.value)
+                      setWordEdit(null)
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                      if (e.key === 'Escape') setWordEdit(null)
+                    }}
+                  />
+                ) : (
+                  <button
+                    className={'cs-chip' + (picked === i ? ' picked' : '') + (spoken === i ? ' live' : '')}
+                    title={stamp(w.start) + ' – ' + stamp(w.end) + ' · dvoklik za izmjenu, Delete briše riječ'}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      select(s.id)
+                      setWord(i)
+                      seek(w.start + 0.001)
+                    }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation()
+                      setWordEdit(i)
+                    }}
+                    onKeyDown={(e) => {
+                      // Without this the editor shortcut would delete the whole caption.
+                      if (e.key !== 'Delete') return
+                      e.stopPropagation()
+                      drop(i)
+                    }}
+                  >
+                    {w.word.trim()}
+                  </button>
+                )}
+              </React.Fragment>
+            ))}
+            {insert === words.length ? (
+              adder
+            ) : (
+              <button
+                className="cs-chip add"
+                aria-label="Dodaj riječ na kraj"
+                title="Dodaj riječ na kraj"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setInsert(words.length)
+                }}
+              >
+                <Plus size={13} />
+              </button>
+            )}
+            {selected && picked != null && (
+              <div className="cs-word-tools" role="toolbar" aria-label="Odabrana riječ" onClick={(e) => e.stopPropagation()}>
+                <button aria-label="Pomjeri riječ lijevo" title="Pomjeri lijevo" disabled={picked === 0} onClick={() => (moveWord(s, picked, -1), setWord(picked - 1))}>
+                  <ArrowLeft size={14} />
                 </button>
-              ),
+                <button aria-label="Pomjeri riječ desno" title="Pomjeri desno" disabled={picked === words.length - 1} onClick={() => (moveWord(s, picked, 1), setWord(picked + 1))}>
+                  <ArrowRight size={14} />
+                </button>
+                <button aria-label="Izmijeni riječ" title="Izmijeni riječ" onClick={() => setWordEdit(picked)}>
+                  <Pencil size={13} />
+                </button>
+                <button aria-label="Dodaj riječ iza" title="Dodaj riječ iza odabrane" onClick={() => setInsert(picked + 1)}>
+                  <Plus size={14} />
+                </button>
+                <button aria-label="Obriši riječ" title="Obriši riječ" onClick={() => drop(picked)}>
+                  <Trash2 size={13} />
+                </button>
+              </div>
             )}
           </div>
           </div>
@@ -1630,8 +1852,8 @@ function StylePanel({
       </Group>
       {clip.mode === 'crop' && (
         <Group title="Kadar">
-          <Slider label="Horizontalni kadar" value={Math.round(clip.x * 100)} min={0} max={100} onChange={(v) => setClip((c) => ({ ...c, x: v / 100 }))} unit="%" />
-          <Slider label="Zoom" value={clip.zoom} min={1} max={3} step={0.05} onChange={(v) => setClip((c) => ({ ...c, zoom: v }))} unit="×" />
+          <Slider label="Horizontalni kadar" value={clip.x * 100} min={0} max={100} fine={0.1} onChange={(v) => setClip((c) => ({ ...c, x: v / 100 }))} unit="%" />
+          <Slider label="Zoom" value={clip.zoom} min={1} max={3} step={0.05} fine={0.01} onChange={(v) => setClip((c) => ({ ...c, zoom: v }))} unit="×" />
         </Group>
       )}
       {clip.mode === 'color' && (
@@ -1759,9 +1981,15 @@ function ExportPanel({
       {failed && !active.length && <p className="cs-warn">Zadnji render nije uspio: {(failed.log || '').slice(-240)}</p>}
       <h3>Gotovi videi</h3>
       {!exports.length && <p className="cs-hint">Još nema renderovanih videa.</p>}
+      {exports.length > 0 && (
+        <div className="pe-speed-line">
+          <span>Brzina slušanja</span>
+          <SpeedSelect />
+        </div>
+      )}
       {exports.map((e: Dict) => (
         <div className="cs-export" key={e.id}>
-          <video src={'/api' + root(p) + '/exports/' + e.id} controls preload="metadata" />
+          <ResultVideo src={'/api' + root(p) + '/exports/' + e.id} />
           <div>
             <b>{e.kind === 'preview' ? 'Preview' : 'Finalni MP4'}</b>
             <small>
@@ -1970,7 +2198,8 @@ function Timeline({
   merge,
   add,
   remove,
-  playing,
+  video,
+  toggle,
   range,
   setRange,
   markRange,
@@ -2001,7 +2230,9 @@ function Timeline({
   merge: () => void
   add: () => void
   remove: () => void
-  playing: boolean
+  video: React.RefObject<HTMLVideoElement | null>
+  /** Play or pause. */
+  toggle: () => void
   focus?: { start: number; end: number; key: string }
   reel?: ReelTrack
   tools?: React.ReactNode
@@ -2058,7 +2289,7 @@ function Timeline({
   const [scrollX, setScrollX] = useState(0)
   useEffect(() => {
     const el = scroller.current
-    if (!el || scrub.current || drag.current || rdrag.current || ldrag.current || cdrag.current) return
+    if (!el || drag.current || rdrag.current || ldrag.current || cdrag.current) return
     el.scrollLeft = time * pps
   }, [time, pps, pad])
 
@@ -2143,7 +2374,37 @@ function Timeline({
     const x = e.clientX - el.getBoundingClientRect().left + el.scrollLeft - pad
     return Math.max(0, Math.min(duration, x / pps))
   }
-  const scrub = useRef(false)
+  // Pulling an empty part of the timeline moves the recording under the playhead; a click seeks there.
+  const pan = useRef<{ x: number; t: number; moved: boolean; resume: boolean } | null>(null)
+  const [panning, setPanning] = useState(false)
+  function panMove(e: React.PointerEvent) {
+    const d = pan.current,
+      el = scroller.current
+    if (!d || !el) return
+    if (!d.moved) {
+      if (Math.abs(e.clientX - d.x) < 4) return
+      // Capturing earlier would take the click away from suggestions and reels on the timeline.
+      ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+      const v = video.current
+      d.moved = true
+      d.resume = !!v && !v.paused
+      if (d.resume) v!.pause()
+      // Start from what is on screen, also after the scrollbar was used.
+      d.t = Math.abs(el.scrollLeft - time * pps) > 2 ? el.scrollLeft / pps : time
+      d.x = e.clientX
+      setPanning(true)
+    }
+    seek(d.t - (e.clientX - d.x) / pps)
+  }
+  function panEnd(e: React.PointerEvent) {
+    const d = pan.current
+    pan.current = null
+    if (!d) return
+    setPanning(false)
+    if (d.moved) {
+      if (d.resume) toggle()
+    } else if (e.type === 'pointerup' && !(e.target as HTMLElement).closest('.pe-hblock, .pe-cblock')) seek(fromEvent(e))
+  }
   const rdrag = useRef<{ kind: 'l' | 'r' | 'm'; x0: number; r: { start: number; end: number } } | null>(null)
   function rangeDown(e: React.PointerEvent, kind: 'l' | 'r' | 'm') {
     if (!range) return
@@ -2284,6 +2545,7 @@ function Timeline({
           <button aria-label="Uvećaj timeline" onClick={() => setZoom((z) => Math.min(14, z + 1))}>
             <ZoomIn size={16} />
           </button>
+          <NumberField label="Nivo uvećanja" value={zoom} min={0} max={14} onChange={setZoom} />
         </div>
       </div>
       <div className="cs-tracks">
@@ -2307,26 +2569,21 @@ function Timeline({
           onScroll={(e) => setScrollX((e.target as HTMLElement).scrollLeft)}
         >
           <div
-            className="cs-inner"
+            className={'cs-inner' + (panning ? ' panning' : '')}
             style={{ width: width + 2 * pad }}
             // Only the main button seeks and drags; the right one opens the range menu.
             onPointerDownCapture={(e) => e.button !== 0 && e.stopPropagation()}
+            onPointerDown={(e) => (pan.current = { x: e.clientX, t: time, moved: false, resume: false })}
+            onPointerMove={panMove}
+            onPointerUp={panEnd}
+            onPointerCancel={panEnd}
             onContextMenu={(e) => {
               if (!markRange) return
               e.preventDefault()
               setMenu({ x: e.clientX, y: e.clientY, t: fromEvent(e) })
             }}
           >
-            <div
-              className="cs-ruler"
-              onPointerDown={(e) => {
-                scrub.current = true
-                ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-                seek(fromEvent(e))
-              }}
-              onPointerMove={(e) => scrub.current && seek(fromEvent(e))}
-              onPointerUp={() => (scrub.current = false)}
-            >
+            <div className="cs-ruler" title="Povucite lijevo ili desno da premotate">
               {ticks.map((t) => (
                 <span key={t} style={{ left: pad + t * pps }}>
                   {stamp(t, step < 1)}
@@ -2447,10 +2704,7 @@ function Timeline({
               </div>
             )}
             {p.media.video && (
-              <div
-                className="cs-track film"
-                onClick={(e) => seek(fromEvent(e))}
-              >
+              <div className="cs-track film">
                 {(() => {
                   // Many small frames instead of one stretched image; only visible tiles render.
                   const tw = 60
@@ -2489,7 +2743,7 @@ function Timeline({
                     ))}
               </div>
             )}
-            <div className="cs-track audio" onClick={(e) => seek(fromEvent(e))}>
+            <div className="cs-track audio">
               <canvas ref={canvas} style={{ left: pad, width }} />
             </div>
             {rc && (

@@ -10,6 +10,8 @@ Svaki red navodi gdje se funkcija provjerava. Rezultati zavise od lokalnog okru�
 | Izbor GPU ili CPU dekodera za pregled | `apps/api/tests/test_stream.py`, `apps/web/tests/decoder.mjs` |
 | Transkripcija i SRT | `apps/api/tests/test_speech.py`, `apps/web/tests/asr-desktop.mjs` |
 | Unos raspona i desni klik na timeline-u | `apps/web/tests/windows-smoke.mjs`, `apps/web/tests/asr-desktop.mjs` |
+| Tekst titlova u reelsu, brzina slušanja i unos vrijednosti klizača | `apps/web/tests/windows-smoke.mjs` |
+| Povlačenje timeline-a mišem | `apps/web/tests/windows-smoke.mjs`, `apps/web/tests/studio-smoke.mjs` (`DRAG_CASES`) |
 | AI prijedlozi i obrada titlova | `apps/api/tests/test_analysis.py`, `apps/api/tests/test_workflow_steps.py` |
 | Biblioteka, kadar, slojevi i titlovi | `apps/api/tests/test_reels.py`, `apps/api/tests/test_timeline.py`, `apps/web/tests/windows-smoke.mjs` |
 | CPU, AMD AMF, red poslova i oporavak | `apps/api/tests/test_render.py`, `apps/web/tests/render-recovery.mjs` |

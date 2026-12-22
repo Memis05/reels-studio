@@ -346,7 +346,8 @@ export function Field({ label, children }: { label: string; children: React.Reac
   )
 }
 
-export function Slider({
+/** Typed value next to a slider. It applies on Enter or when the field is left. */
+export function NumberField({
   label,
   value,
   min,
@@ -363,11 +364,71 @@ export function Slider({
   onChange: (v: number) => void
   unit?: string
 }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const shown = String(Math.round(value * 100) / 100)
+  const decimals = (String(step).split('.')[1] || '').length
+  // Both a decimal comma and a decimal point are accepted.
+  const typed = draft === null ? value : parseFloat(draft.replace(',', '.'))
+  function commit(next: number) {
+    setDraft(null)
+    if (!Number.isFinite(next)) return
+    const v = Math.max(min, Math.min(max, +(Math.round(next / step) * step).toFixed(decimals)))
+    if (v !== value) onChange(v)
+  }
   return (
-    <label className="cs-field cs-slider">
-      <span>
-        {label} <b>{Math.round(value * 100) / 100 + unit}</b>
-      </span>
+    <span className="cs-num">
+      <input
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        aria-label={label}
+        title={'Upišite vrijednost od ' + min + ' do ' + Math.round(max * 100) / 100}
+        style={{ width: Math.max(3, shown.length, draft?.length ?? 0) + 1.6 + 'ch' }}
+        value={draft ?? shown}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => draft !== null && draft !== shown && commit(typed)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            if (draft !== null) commit(typed)
+          } else if (e.key === 'Escape') setDraft(null)
+          else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault()
+            commit((Number.isFinite(typed) ? typed : value) + (e.key === 'ArrowUp' ? step : -step))
+          }
+        }}
+      />
+      {unit && <small aria-hidden>{unit.trim()}</small>}
+    </span>
+  )
+}
+
+export function Slider({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  fine = step,
+  onChange,
+  unit = '',
+}: {
+  label: string
+  value: number
+  min: number
+  max: number
+  step?: number
+  /** Smallest step of a typed value, where it can be more precise than dragging. */
+  fine?: number
+  onChange: (v: number) => void
+  unit?: string
+}) {
+  return (
+    <div className="cs-field cs-slider">
+      <div className="cs-slider-head">
+        <span>{label}</span>
+        <NumberField label={label + ', vrijednost'} value={value} min={min} max={max} step={fine} onChange={onChange} unit={unit} />
+      </div>
       <input
         type="range"
         aria-label={label}
@@ -377,7 +438,7 @@ export function Slider({
         value={value}
         onChange={(e) => onChange(+e.target.value)}
       />
-    </label>
+    </div>
   )
 }
 
@@ -496,7 +557,6 @@ export function CaptionStyleEditor({
     ['font', 'effect', 'mode', 'highlight', 'uppercase', 'group', 'opacity'].every((k) => pr.style[k] === cap[k]),
   )
   const modern = cap.mode === 'modern'
-  const pct = (v: number) => Math.round(v * 100)
   return (
     <div className="st">
       <div className="st-head">
@@ -618,7 +678,7 @@ export function CaptionStyleEditor({
             </Group>
             <Group title="Podloga">
               <ColorRow label="Boja podloge" value={cap.background} onChange={(v) => setCap({ background: v })} />
-              <Slider label="Prozirnost podloge" value={pct(cap.opacity)} min={0} max={100} step={5} unit="%" onChange={(v) => setCap({ opacity: v / 100 })} />
+              <Slider label="Prozirnost podloge" value={cap.opacity * 100} min={0} max={100} step={5} fine={0.1} unit="%" onChange={(v) => setCap({ opacity: v / 100 })} />
             </Group>
             <Group title="Obrub">
               <ColorRow label="Boja obruba" value={cap.outlineColor} onChange={(v) => setCap({ outlineColor: v })} />
@@ -643,12 +703,13 @@ export function CaptionStyleEditor({
                 ['low', 'Dole'],
               ]}
             />
-            <Slider label="Vertikalno" value={pct(cap.y)} min={0} max={95} onChange={(v) => setCap({ y: v / 100 })} unit="%" />
+            <Slider label="Vertikalno" value={cap.y * 100} min={0} max={95} fine={0.1} onChange={(v) => setCap({ y: v / 100 })} unit="%" />
             <Slider
               label="Širina titla"
-              value={pct(cap.w)}
+              value={cap.w * 100}
               min={20}
               max={100}
+              fine={0.1}
               onChange={(v) => setCap({ w: v / 100, x: Math.max(0, (1 - v / 100) / 2) })}
               unit="%"
             />

@@ -5,8 +5,12 @@ Otvorite **Projekti**, kreirajte projekat i odaberite snimak. U editoru su korac
 1. **Titlovi.** Izaberite jezik, raspon i lokalni model ili uvezite SRT. Za provjeru modela koristite kraći dio snimka. Raspon upišite u poljima **Od** i **Do** (minute, sekunde i milisekunde) ili desnim klikom na timeline izaberite **Postavi raspon od**, pa **Postavi raspon do**.
 2. **Uređivanje.** Klikom na segment pomjerate reprodukciju do odgovarajućeg dijela. Ispravite riječi, podijelite ili spojite segmente i podesite vrijeme. Provjerite stil titlova na stvarnom kadru.
 3. **AI dorada.** Po želji izaberite segmente za doradu, pregledajte tekst koji se šalje i odobrite zahtjev. Svaku predloženu izmjenu možete prihvatiti ili odbaciti. Izbor modela na projektu ima prednost nad globalnim postavkama. [Detalji obrade](ai-prompts.md).
-4. **Highlights i reels.** Označite raspon ručno ili pregledajte AI prijedloge. Podesite granice, format i kadar isječka. U biblioteci izaberite intro, outro ili sliku. Dodajte tekst i gradijent te na vremenskoj liniji provjerite prikaz slojeva.
+4. **Highlights i reels.** Označite raspon ručno ili pregledajte AI prijedloge. Podesite granice, format i kadar isječka. Klik na titl na timeline-u otvara njegov tekst, pa riječi možete ispraviti dok slušate reels. U biblioteci izaberite intro, outro ili sliku. Dodajte tekst i gradijent te na vremenskoj liniji provjerite prikaz slojeva.
 5. **Izvoz.** Izaberite enkoder i kvalitet te pokrenite pojedinačni ili grupni izvoz. Provjerite video, zvuk i SRT. Dugmad za društvene mreže otvaraju stranicu za objavljivanje. Slanje završne datoteke potvrđujete na odabranoj platformi.
+
+## Slušanje i kretanje
+
+Timeline povucite mišem lijevo ili desno po lenjiru, sličicama ili zvuku. Klik premotava na to mjesto. Brzinu od 0.25× do 2× birate pored dugmeta za reprodukciju, a važi za sve preglede. Vrijednost svakog klizača možete i upisati, pa potvrditi tasterom Enter.
 
 ## Lokalni rad
 

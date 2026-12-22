@@ -203,6 +203,46 @@
   padding: 0;
 }
 
+/* Playback speed */
+.pe-speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--pe-muted);
+}
+.pe-speed.on {
+  color: var(--pe-cyan);
+}
+.cs.pe .pe-speed select {
+  width: 76px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.pe-stage > .pe-speed {
+  position: absolute;
+  left: 66px;
+  bottom: 20px;
+}
+.pe-speed-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--pe-muted);
+  font-size: 12px;
+}
+.pe-text-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--pe-line);
+}
+.pe-text-tools p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 /* Floating rail */
 .pe-rail {
   position: absolute;
@@ -1383,6 +1423,9 @@
   gap: 4px;
 }
 .pe-panel .cs-card textarea {
+  /* Grows with the text, so a long caption is never cut off while editing. */
+  field-sizing: content;
+  max-height: 9em;
   width: 100%;
   box-sizing: border-box;
 }

@@ -807,6 +807,11 @@
   bottom: 12px;
   margin-left: -19px;
 }
+.cs.pe .pe-stage-reel > .pe-speed {
+  left: auto;
+  right: calc(50% - 6px);
+  bottom: 16px;
+}
 .pe-stage-reel .pe-reel-time {
   left: calc(50% + 72px);
   bottom: 23px;

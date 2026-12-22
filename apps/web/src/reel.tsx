@@ -61,14 +61,19 @@ export function normalizeClip(c: Dict): Dict {
 /* Clip state: undo/redo + debounced autosave                           */
 /* ------------------------------------------------------------------ */
 
+/** Counts edits across captions and reels, so undo in the reels editor follows the order they were made in. */
+export const edits = { n: 0 }
+/** State before (or after, for redo) the edit number `at`. */
+export type Step<T> = { value: T; at: number }
+
 export type ReelState = ReturnType<typeof useReel>
 type Next = Dict | ((c: Dict) => Dict)
 
 export function useReel(p: any, id: string | null, report: Report) {
   const client = useQueryClient()
   const [clip, setClip] = useState<Dict | null>(null)
-  const past = useRef<Dict[]>([]),
-    future = useRef<Dict[]>([])
+  const past = useRef<Step<Dict>[]>([]),
+    future = useRef<Step<Dict>[]>([])
   const saved = useRef('')
   const [state, setState] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved')
   useEffect(() => {
@@ -84,9 +89,10 @@ export function useReel(p: any, id: string | null, report: Report) {
   const apply = (cur: Dict, next: Next) => (typeof next === 'function' ? next(cur) : next)
   /** Change with an undo step. `previous` is the state before a live drag started. */
   const commit = useCallback((next: Next, previous?: Dict) => {
+    const at = ++edits.n
     setClip((cur) => {
       if (!cur) return cur
-      past.current.push(previous || cur)
+      past.current.push({ value: previous || cur, at })
       if (past.current.length > 200) past.current.shift()
       future.current = []
       return apply(cur, next)
@@ -98,16 +104,16 @@ export function useReel(p: any, id: string | null, report: Report) {
     setClip((cur) => {
       const prev = past.current.pop()
       if (!prev || !cur) return cur
-      future.current.push(cur)
-      return prev
+      future.current.push({ value: cur, at: prev.at })
+      return prev.value
     })
   }, [])
   const redo = useCallback(() => {
     setClip((cur) => {
       const next = future.current.pop()
       if (!next || !cur) return cur
-      past.current.push(cur)
-      return next
+      past.current.push({ value: cur, at: next.at })
+      return next.value
     })
   }, [])
 
@@ -146,7 +152,7 @@ export function useReel(p: any, id: string | null, report: Report) {
     const t = setTimeout(flush, 700)
     return () => clearTimeout(t)
   }, [clip, flush])
-  return { clip, commit, live, undo, redo, state, flush }
+  return { clip, commit, live, undo, redo, past, future, state, flush }
 }
 
 /* ------------------------------------------------------------------ */
@@ -406,7 +412,8 @@ export function ReelStage({
   function up() {
     const d = pointer.current
     pointer.current = null
-    if (d) reel.commit((c) => c, d.before)
+    // A plain click only selects; it must not add an empty undo step.
+    if (d && clip !== d.before) reel.commit((c) => c, d.before)
   }
   const capBefore = useRef<Dict | null>(null)
   const current = cap.visible ? captionAt(rows, time, cap) : null
@@ -636,9 +643,9 @@ export function ClipPanel({
         />
         {clip.mode === 'crop' && (
           <>
-            <Slider label="Horizontalni kadar" value={Math.round(clip.x * 100)} min={0} max={100} unit="%" onChange={(v) => set({ x: v / 100 })} />
-            <Slider label="Vertikalni kadar" value={Math.round(clip.y * 100)} min={0} max={100} unit="%" onChange={(v) => set({ y: v / 100 })} />
-            <Slider label="Zoom" value={clip.zoom} min={1} max={4} step={0.05} unit="×" onChange={(v) => set({ zoom: v })} />
+            <Slider label="Horizontalni kadar" value={clip.x * 100} min={0} max={100} fine={0.1} unit="%" onChange={(v) => set({ x: v / 100 })} />
+            <Slider label="Vertikalni kadar" value={clip.y * 100} min={0} max={100} fine={0.1} unit="%" onChange={(v) => set({ y: v / 100 })} />
+            <Slider label="Zoom" value={clip.zoom} min={1} max={4} step={0.05} fine={0.01} unit="×" onChange={(v) => set({ zoom: v })} />
             <button className="pe-ghost sm" onClick={() => set({ x: 0.5, y: 0.5, zoom: 1 })}>
               <RotateCcw size={13} /> Centriraj kadar
             </button>
@@ -691,12 +698,25 @@ export function ClipPanel({
   )
 }
 
-export function CaptionsPanel({ p, reel, studio }: { p: any; reel: ReelState; studio?: Dict }) {
+export function CaptionsPanel({
+  p,
+  reel,
+  studio,
+  editText,
+}: {
+  p: any
+  reel: ReelState
+  studio?: Dict
+  editText: () => void
+}) {
   const clip = reel.clip!
   const setCap = (patch: Dict) => reel.commit((c) => ({ ...c, captions: { ...c.captions, ...patch } }))
   return (
     <div className="pe-body">
-      <Sec hint="Tekst titlova dolazi iz koraka 2. Ovdje birate kako izgledaju u ovom reelsu.">
+      <Sec hint="Ovdje birate kako titlovi izgledaju u ovom reelsu.">
+        <button className="pe-ghost sm" onClick={editText}>
+          <Type size={13} /> Uredi tekst titlova
+        </button>
         <div className="st-line">
           <span>Titlovi na reelsu</span>
           <Toggle label={clip.captions.visible ? 'Prikazani' : 'Skriveni'} on={clip.captions.visible} set={(visible) => setCap({ visible })} />
@@ -1216,10 +1236,10 @@ export function LayersPanel({
               <button onClick={() => box({ y: 0.04 })}>Gore</button>
               <button onClick={() => box({ y: 0.96 - layer.h })}>Dole</button>
             </div>
-            <Slider label="Rotacija" value={layer.rotation} min={-180} max={180} unit="°" onChange={(v) => set({ rotation: v })} />
+            <Slider label="Rotacija" value={layer.rotation} min={-180} max={180} fine={0.1} unit="°" onChange={(v) => set({ rotation: v })} />
           </Sec>
           <Sec title="Izgled">
-            <Slider label="Prozirnost" value={pct(layer.opacity)} min={0} max={100} unit="%" onChange={(v) => set({ opacity: v / 100 })} />
+            <Slider label="Prozirnost" value={layer.opacity * 100} min={0} max={100} fine={0.1} unit="%" onChange={(v) => set({ opacity: v / 100 })} />
             {layer.type !== 'image' && (
               <ColorRow
                 label={TEXT_TYPES.includes(layer.type) ? 'Boja teksta' : layer.type === 'gradient' ? 'Boja gradijenta' : 'Boja'}
@@ -1261,7 +1281,7 @@ export function LayersPanel({
                 <Toggle label="VELIKA SLOVA" on={!!layer.uppercase} set={(uppercase) => set({ uppercase })} />
               </div>
               <ColorRow label="Pozadina" value={layer.background} onChange={(v) => set({ background: v })} />
-              <Slider label="Prozirnost pozadine" value={pct(layer.bgOpacity)} min={0} max={100} unit="%" onChange={(v) => set({ bgOpacity: v / 100 })} />
+              <Slider label="Prozirnost pozadine" value={layer.bgOpacity * 100} min={0} max={100} fine={0.1} unit="%" onChange={(v) => set({ bgOpacity: v / 100 })} />
               <ColorRow label="Boja obruba" value={layer.outlineColor || '#111111'} onChange={(v) => set({ outlineColor: v })} />
               <Slider label="Obrub" value={layer.outline} min={0} max={18} unit=" px" onChange={(v) => set({ outline: v })} />
               <Slider label="Sjena" value={layer.shadow} min={0} max={32} unit=" px" onChange={(v) => set({ shadow: v })} />

@@ -59,3 +59,15 @@ Polja **Od** i **Do** primaju minute, sekunde i milisekunde. Potvrđuju se taste
 Desni klik na timeline otvara meni sa stavkama **Postavi raspon od**, **Postavi raspon do** i **Ukloni raspon**. Meni prvo označava granicu koja je sljedeća na redu. Iz ostalih koraka postavljanje raspona otvara korak 1, a u koraku 3 bira raspon za AI doradu. Desni klik više ne pomjera playhead ni titlove. U reels editoru meni nije dostupan.
 
 Prošlo je 60 Windows API testova, a dva mrežna testa su preskočena. Prošli su i produkcijski build, Windows smoke test u osnovnom i proširenom režimu (`TRIM_CASES`, `PUBLISH_CASES`) te lokalna transkripcija raspona u Electronu (`asr-desktop.mjs`). Instaler nije ponovo izrađen u ovoj provjeri.
+
+## Tekst titlova u reelsu, povlačenje timeline-a, brzina i tačan unos
+
+Reels editor ima panel **Tekst titlova**. Klik na titl na timeline-u ga otvara i prikazuje samo titlove tog reelsa. Riječ se može izmijeniti, dodati, obrisati ili zamijeniti sa susjednom. Zamjena mjesta ne mijenja vremena. Nova riječ dobija vrijeme iz pauze na tom mjestu ili ga dijeli sa susjednim riječima, a ostale zadržavaju svoje. Ista pravila važe za SRT bez vremena riječi, gdje su vremena procijenjena. Izmjene se spremaju u titlove projekta, pa važe i u koraku 2 i u izvozu. U reelsu Poništi i Ponovi prate redoslijed izmjena, bez obzira na to da li je mijenjan tekst ili reels.
+
+Prazan dio timeline-a i lenjir se povlače mišem lijevo i desno, a snimak se pomjera ispod playheada. Klik i dalje premotava na to mjesto. Lenjir je ranije pri povlačenju pomjerao playhead do ruba prikaza.
+
+Brzina slušanja od 0.25× do 2× je zajednička za sve korake, pregled prijedloga i gotove videe. Pamti se i poslije ponovnog pokretanja. Ne utiče na izvoz.
+
+Svaki klizač ima polje za unos. Prihvata decimalni zarez i tačku, a kadar, pozicija, prozirnost, zoom i rotacija mogu se upisati preciznije nego povlačenjem.
+
+Prošlo je 60 Windows API testova, a dva mrežna testa su preskočena. Prošli su i produkcijski build, Windows smoke test u osnovnom i proširenom režimu te u Electronu (`DESKTOP=dev`) i `studio-smoke.mjs` (`DRAG_CASES`, `KEY_CASES`, `EXTRA_CONTROLS`, `STYLE_CONTROLS`). Instaler nije ponovo izrađen u ovoj provjeri.

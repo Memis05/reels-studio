@@ -105,7 +105,7 @@ try {
   await expect(page.locator('.cs-caption')).toContainText('Dobro došli u')
   if (process.env.DRAG_CASES) {
     const clock = ()=>page.locator('video').first().evaluate(v=>v.currentTime)
-    const slider = page.getByLabel('Zoom timelinea')
+    const slider = page.getByLabel('Zoom timelinea',{exact:true})
     const scroll = page.locator('.cs-scroll')
     const zoom = Number(await slider.inputValue())
     const ruler = await scroll.boundingBox()
@@ -121,7 +121,8 @@ try {
       const box=await page.locator(selector).first().boundingBox()
       return box.y+box.height/2
     }
-    await drag(x+22,await y('.cs-ruler'),72)
+    // The ruler moves the recording with the mouse: pulling left goes forward.
+    await drag(x+22,await y('.cs-ruler'),-72)
     await expect.poll(clock).toBeGreaterThan(time+.1)
     await page.mouse.click(x+155,await y('.cs-track.film'))
     await expect.poll(clock).toBeGreaterThan(time+.3)
@@ -282,7 +283,7 @@ try {
       await expect(page.locator('.cs-card')).toHaveCount(count)
       await expect(blocks).toHaveCount(2)
     }
-    const zoom = page.getByLabel('Zoom timelinea')
+    const zoom = page.getByLabel('Zoom timelinea',{exact:true})
     const initial = await zoom.inputValue()
     for (const [key, label, edge, next] of [['Home', 'Umanji timeline', '0', '1'], ['End', 'Uvećaj timeline', '14', '13']]) {
       await zoom.press(key)
@@ -369,7 +370,7 @@ try {
       }
     }
     await page.getByRole('tab',{name:'SRT'}).click()
-    const limit=page.getByLabel('Najviše riječi po titlu')
+    const limit=page.getByLabel('Najviše riječi po titlu',{exact:true})
     const initialLimit=await limit.inputValue()
     const initialCount=await page.locator('.cs-block').count()
     await limit.press('Home')
@@ -407,7 +408,7 @@ try {
   // Render the final MP4 with captions.
   await page.getByRole('button', { name: 'Download', exact: true }).click()
   if(desktop && process.env.STYLE_CONTROLS){
-    const quality=page.locator('.cs-style select')
+    const quality=page.locator('.cs-style select').first()
     await quality.selectOption('high')
     await quality.selectOption('standard')
     await expect(quality).toHaveValue('standard')
@@ -446,7 +447,7 @@ try {
   if(process.env.ALL_PRESETS){
     for(const [quality,preview] of [['preview',false],['high',false],['preview',true]]){
       const prior=(await project()).export
-      if(!preview)await page.locator('.cs-style select').selectOption(quality)
+      if(!preview)await page.locator('.cs-style select').first().selectOption(quality)
       await page.getByRole('button',{name:preview?'Testni preview prvih 5 s':'Renderuj video',exact:true}).click()
       await expect(page.locator('.cs-export')).toHaveCount(prior.length+1,{timeout:90000})
       const all=(await project()).export

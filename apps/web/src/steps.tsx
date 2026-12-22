@@ -25,6 +25,7 @@ import { diff } from './diff'
 import { ModelPicker, globalLabel, useCodexModels } from './aimodel'
 import { Disclosure, InfoTip } from './infotip'
 import { Range, RangeFields } from './timerange'
+import { ResultVideo, SpeedSelect } from './speed'
 
 type Dict = Record<string, any>
 type Report = (s: string) => void
@@ -857,6 +858,12 @@ export function PublishPanel({
       </Section>
       <Section title={'Generisani videi · ' + renders.length}>
         {!renders.length && <p className="pe-hint">Ovdje će se pojaviti gotovi reelsi.</p>}
+        {renders.length > 0 && (
+          <div className="pe-speed-line">
+            <span>Brzina slušanja</span>
+            <SpeedSelect />
+          </div>
+        )}
         <ul className="pe-renders">
           {renders.map((e) => (
             <Rendered key={e.id} p={p} e={e} act={act} />
@@ -876,7 +883,7 @@ function Rendered({ p, e, act }: { p: any; e: Dict; act: ReturnType<typeof useAc
   const text = pl ? [...pl.text(social, e.title), tags].filter(Boolean).join('\n\n') : ''
   return (
     <li className="pe-render">
-      <video src={url} controls preload="metadata" />
+      <ResultVideo src={url} />
       <div>
         <b>{e.title}</b>
         <small>

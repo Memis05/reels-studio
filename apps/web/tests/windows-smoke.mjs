@@ -206,10 +206,10 @@ try {
   }
   {
     // The test storage has no model; report one as ready so the generate button can be checked.
-    await page.route('**/api/system',async(route)=>{
-      const response=await route.fetch(), body=await response.json()
-      await route.fulfill({response,json:{...body,profiles:body.profiles.map(m=>({...m,available:true}))}})
-    })
+    // Read in the page: Electron authorizes only its own requests, not those Playwright sends.
+    const system=await page.evaluate(async()=>(await fetch('/api/system')).json())
+    await page.route('**/api/system',route=>route.fulfill({
+      json:{...system,profiles:system.profiles.map(m=>({...m,available:true}))}}))
     await page.reload()
     await page.getByRole('radio',{name:'Odabrani raspon'}).click()
     // Later than the current end, so the end moves along and both edges can be typed in any order.
@@ -255,8 +255,10 @@ try {
     // The request carries exactly the range on screen. It is answered here, so no model runs.
     let sent
     await page.route(/\/speech(\/transcribe)?$/,async(route)=>{
-      sent=route.request().postDataJSON()
+      const request=route.request()
       await route.fulfill({json:{id:'qa'}})
+      // The settings are saved first; the second request starts the transcription.
+      if(request.method()==='POST')sent=request.postDataJSON()
     })
     await btn('Generiši titlove').click()
     await expect.poll(()=>sent&&[sent.range_start,sent.range_end]).toEqual(wanted)
@@ -807,7 +809,7 @@ with db.tx(True) as c:
     await btn('Cijeli reels').click()
     await page.locator('.pe-stack-fixed .pe-layer-name').first().click()
     await expect(page.locator('.pe-stack-fixed').first()).toHaveClass(/ on/)
-    await btn('Reels: Titlovi').click()
+    await btn('Reels: Stil titlova').click()
     await btn('Preuzmi stil iz glavnog editora').click()
     await expect(btn('Prikazani')).toBeVisible()
     await btn('Reels: Layeri').click()
@@ -979,6 +981,167 @@ with db.tx(True) as c:
     console.log('PASS asset tabs intro import attach remove delete')
   }
   await expect(page.locator('.pe-save.saved')).toBeVisible({ timeout: 10000 })
+  {
+    const engine=page.locator('video.engineVideo')
+    const current=()=>engine.evaluate(v=>v.currentTime)
+    const caption=page.locator('.pe-reel-stage .cs-caption')
+    const text=label('Tekst titla 1')
+    const saved=()=>page.evaluate(async()=>{
+      const p=await(await fetch('/api/projects/'+location.hash.slice(1))).json()
+      return p.transcript.find(t=>t.id==='edited').segments[0]
+    })
+    // A caption clicked on the timeline opens its text next to the reel.
+    await page.locator('.cs-track.captions .cs-block').first().click()
+    await expect(page.getByRole('complementary',{name:'Reels · Tekst titlova'})).toBeVisible()
+    await expect(text).toHaveValue('Čuvaj izvorni snimak.')
+    await expect(page.locator('.cs-card.selected')).toHaveCount(1)
+    const chips=()=>page.locator('.cs-card.selected .cs-chip:not(.add)').allInnerTexts()
+    const before=(await saved()).words
+    // Edit, add, reorder and delete single words.
+    await btn('izvorni').dblclick()
+    await page.locator('.cs-chip-input').fill('originalni')
+    await page.locator('.cs-chip-input').press('Enter')
+    await expect(text).toHaveValue('Čuvaj originalni snimak.')
+    await btn('originalni').click()
+    await btn('Dodaj riječ iza').click()
+    await label('Nova riječ').fill('video')
+    await label('Nova riječ').press('Enter')
+    expect(await chips()).toEqual(['Čuvaj','originalni','video','snimak.'])
+    await btn('Pomjeri riječ lijevo').click()
+    expect(await chips()).toEqual(['Čuvaj','video','originalni','snimak.'])
+    await btn('Dodaj riječ na kraj').click()
+    await label('Nova riječ').fill('Odmah')
+    await label('Nova riječ').press('Enter')
+    await btn('originalni').click()
+    if(process.env.SHOT_DIR)await page.screenshot({path:join(process.env.SHOT_DIR,'reel-text.png'),animations:'disabled'})
+    await page.keyboard.press('Delete')
+    await expect(text).toHaveValue('Čuvaj video snimak. Odmah')
+    await expect(page.locator('.pe-save.saved')).toBeVisible({timeout:10000})
+    await expect.poll(async()=>(await saved()).text).toBe('Čuvaj video snimak. Odmah')
+    const words=(await saved()).words
+    expect(words.map(w=>w.word.trim())).toEqual(['Čuvaj','video','snimak.','Odmah'])
+    // A new word shares time with its neighbours only; the others keep the time at which they are spoken.
+    expect([words[0].start,words[0].end,words[3].end]).toEqual([before[0].start,before[0].end,before[2].end])
+    for(const [i,w] of words.entries())expect(w.end>w.start&&(!i||w.start>=words[i-1].end)).toBe(true)
+    // The caption on the picture follows the corrected words.
+    for(const w of words.filter(w=>w.start>=0.5)){
+      await btn(w.word.trim()).click()
+      await expect.poll(current).toBeCloseTo(w.start,1)
+      await expect(caption).toContainText(w.word.trim())
+      await expect(page.locator('.cs-chip.live')).toHaveText(w.word.trim())
+    }
+    // Undo follows the order of edits across the caption text and the reel.
+    await btn('Reels: Isječak').click()
+    const zoom=label('Zoom'), zoomField=label('Zoom, vrijednost')
+    await zoomField.fill('1,37')
+    await zoomField.press('Enter')
+    await expect(zoomField).toHaveValue('1.37')
+    await zoomField.blur()
+    await btn('Poništi').first().click()
+    await expect(zoomField).toHaveValue('1')
+    await btn('Reels: Tekst titlova').click()
+    await expect(text).toHaveValue('Čuvaj video snimak. Odmah')
+    await btn('Poništi').first().click()
+    await expect(text).toHaveValue('Čuvaj video originalni snimak. Odmah')
+    await btn('Ponovi').first().click()
+    await expect(text).toHaveValue('Čuvaj video snimak. Odmah')
+    await btn('Ponovi').first().click()
+    await btn('Reels: Isječak').click()
+    await expect(zoomField).toHaveValue('1.37')
+    for(let i=0;i<6;i++)await btn('Poništi').first().click()
+    await expect(zoom).toHaveValue('1')
+    console.log('PASS caption words edited, added, moved and deleted inside a reel, shared undo')
+
+    // Typed slider values are more precise than dragging and stay inside the limits.
+    const field=label('Horizontalni kadar, vrijednost')
+    for(const [typed,shown] of [['33.4','33.4'],['900','100'],['-5','0'],['abc','0']]){
+      await field.fill(typed)
+      await field.press('Enter')
+      await expect(field).toHaveValue(shown)
+    }
+    await field.fill('12')
+    await field.press('ArrowUp')
+    await expect(field).toHaveValue('12.1')
+    await field.fill('0')
+    await field.blur()
+    await expect(label('Horizontalni kadar')).toHaveValue('0')
+    console.log('PASS typed slider values')
+
+    // Pulling the timeline moves the recording under the playhead by the same distance.
+    const film=await page.locator('.cs-track.film').boundingBox(), head=await page.locator('.cs-playhead').boundingBox()
+    const y=film.y+film.height/2
+    const block=page.locator('.pe-reel-block')
+    await page.mouse.click(head.x+40,y)
+    await expect.poll(current).toBeGreaterThan(0.6)
+    const from=await current(), left=(await block.boundingBox()).x
+    await page.mouse.move(head.x+30,y)
+    await page.mouse.down()
+    await page.mouse.move(head.x+20,y)
+    await page.mouse.move(head.x-60,y,{steps:8})
+    await expect(page.locator('.cs-inner.panning')).toHaveCount(1)
+    expect(Math.abs(left-(await block.boundingBox()).x-80)).toBeLessThan(3)
+    await page.mouse.up()
+    const later=await current()
+    expect(later).toBeGreaterThan(from)
+    await page.mouse.move(head.x-60,y)
+    await page.mouse.down()
+    await page.mouse.move(head.x-50,y)
+    await page.mouse.move(head.x+30,y,{steps:8})
+    await page.mouse.up()
+    await expect.poll(current).toBeCloseTo(from,1)
+    console.log('PASS timeline drag scroll')
+
+    // One speed for all players, kept while the source is reloaded.
+    const speed=label('Brzina reprodukcije')
+    expect(await speed.locator('option').evaluateAll(o=>o.map(x=>Number(x.value)))).toEqual([0.25,0.5,0.75,1,1.25,1.5,1.75,2])
+    for(const rate of ['0.25','2']){
+      await speed.selectOption(rate)
+      expect(await engine.evaluate(v=>v.playbackRate)).toBe(Number(rate))
+    }
+    await btn('Reprodukuj reels').click()
+    await expect(btn('Reprodukuj reels')).toBeVisible({timeout:10000})
+    await expect.poll(current).toBeCloseTo(3.5,1)
+    // A pull during playback continues it afterwards.
+    await speed.selectOption('0.25')
+    await btn('Reprodukuj reels').click()
+    await page.mouse.move(head.x,y)
+    await page.mouse.down()
+    await page.mouse.move(head.x-10,y)
+    await page.mouse.move(head.x-40,y,{steps:4})
+    await page.mouse.up()
+    await expect(btn('Pauza')).toBeVisible()
+    await expect.poll(()=>engine.evaluate(v=>v.paused)).toBe(false)
+    await btn('Pauza').click()
+    await speed.selectOption('1.5')
+    await page.reload()
+    await expect(speed).toHaveValue('1.5')
+    await expect.poll(()=>engine.evaluate(v=>v.playbackRate)).toBe(1.5)
+    await expect(page.locator('.pe-save.saved')).toBeVisible({timeout:10000})
+    await btn('Nazad na highlights').click()
+    await btn('Pogledaj').first().click()
+    const modal=page.locator('.pe-modal'), clip=modal.locator('video')
+    expect(await clip.evaluate(v=>v.playbackRate)).toBe(1.5)
+    await modal.getByRole('button',{name:'Pauza'}).click({timeout:7000})
+    await label('Pozicija u sekundama').fill('1,25')
+    await label('Pozicija u sekundama').press('Enter')
+    await expect.poll(()=>clip.evaluate(v=>v.currentTime)).toBeCloseTo(2.25,1)
+    if(process.env.SHOT_DIR)await page.screenshot({path:join(process.env.SHOT_DIR,'modal.png'),animations:'disabled'})
+    await page.keyboard.press('Escape')
+    await step('5 · Objava')
+    expect(await page.locator('.pe-render video').first().evaluate(v=>v.playbackRate)).toBe(1.5)
+    if(process.env.SHOT_DIR)await page.screenshot({path:join(process.env.SHOT_DIR,'publish.png'),animations:'disabled'})
+    await step('2 · Titlovi')
+    if(process.env.SHOT_DIR)await page.screenshot({path:join(process.env.SHOT_DIR,'step2.png'),animations:'disabled'})
+    expect(await page.locator('.pe-stage video').first().evaluate(v=>v.playbackRate)).toBe(1.5)
+    await label('Brzina reprodukcije').selectOption('1')
+    await expect.poll(async()=>(await saved()).text).toBe('Čuvaj izvorni snimak.')
+    console.log('PASS playback speed in the editor, reel, preview and finished video')
+    await step('4 · Highlights i reels')
+    await btn('Uredi reels').click()
+    await expect(label('Horizontalni kadar')).toBeVisible()
+    if(process.env.SHOT_DIR)await label('Zoom').scrollIntoViewIfNeeded()
+    if(process.env.SHOT_DIR)await page.screenshot({path:join(process.env.SHOT_DIR,'reel-clip.png'),animations:'disabled'})
+  }
   // The step rail leaves the reel editor and returns to the project steps.
   await btn('5 · Objava').click()
   await expect(page.getByRole('region', { name: 'Reels editor' })).toHaveCount(0)
