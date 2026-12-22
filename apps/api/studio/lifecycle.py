@@ -59,7 +59,13 @@ def worker_group(proc):
             handle = win32api.OpenProcess(access, False, pid)
             try:
                 if not win32job.IsProcessInJob(handle, job):
-                    win32job.AssignProcessToJobObject(job, handle)
+                    try:
+                        win32job.AssignProcessToJobObject(job, handle)
+                    except win32api.error as exc:
+                        # Some process supervisors forbid nested jobs. The worker
+                        # also watches our pipe and dispatch kills its tree.
+                        if exc.winerror != 5 or not win32job.IsProcessInJob(handle, None):
+                            raise
             finally:
                 handle.Close()
 

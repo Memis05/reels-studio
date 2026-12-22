@@ -15,6 +15,9 @@ import { Home } from './home'
 import { Studio } from './studio'
 import './style.css'
 import './home.css'
+import '@fontsource/outfit/300.css'
+import '@fontsource/outfit/400.css'
+import { desktop, recoveryKey } from './desktop'
 
 function App() {
   const [pid, setPid] = useState(location.hash.slice(1)),
@@ -35,12 +38,32 @@ function App() {
   const { projects, folders } = useLibrary()
   const detail = useQuery({
     queryKey: ['project', pid],
+    gcTime: 0,
     queryFn: () => api('/projects/' + pid),
     enabled: !!pid,
   })
   const p = detail.data,
     act = useAction(report)
   const pendingTab = React.useRef('')
+  React.useEffect(()=>{
+    if(!desktop)return
+    try{
+      const snapshot=localStorage.getItem(recoveryKey)
+      if(!snapshot)return
+      const draft=JSON.parse(snapshot)
+      ask({title:'Oporavak projekta',description:'Pronađene su nesačuvane izmjene. Vratite ih ili odbacite kopiju za oporavak.',confirm:'Vrati izmjene',cancel:'Odbaci kopiju',dismiss:()=>{
+        localStorage.removeItem(recoveryKey)
+        desktop?.snapshot(null).catch(e=>report(String(e)))
+      },run:async()=>open(draft.pid)})
+    }catch{report('Kopija za oporavak nije čitljiva.')}
+  },[])
+  React.useEffect(()=>desktop?.subscribe(command=>{
+    if(command==='settings'||command==='open'){
+      if(pid){report('Prvo se vratite na projekte.');return}
+      go(command==='open'?'Projekti':'Postavke')
+      if(command==='open')requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('input[type=file]')?.click())
+    }else if(!pid&&(command==='save'||command==='copy'))report('Otvorite projekat za spremanje.')
+  }))
   function hide(value: boolean) {
     setHidden(value)
     try {
@@ -56,6 +79,7 @@ function App() {
   }
   const home = () => open('')
   function search() {
+    if(desktop&&pid&&localStorage.getItem(recoveryKey)){report('Prvo sačuvajte izmjene.');return}
     if (pid || page !== 'Projekti') home()
     requestAnimationFrame(() => searchRef.current?.focus())
   }
@@ -63,7 +87,7 @@ function App() {
     if (!pid) return
     api('/projects/' + pid + '/opened', 'POST')
       .then(() => client.invalidateQueries({ queryKey: ['projects'] }))
-      .catch(() => {})
+      .catch(e => report(String(e)))
   }, [pid])
   React.useEffect(() => {
     const f = () => {
@@ -99,7 +123,7 @@ function App() {
     await act(
       () =>
         api(
-          root(p) + '/media?name=' + encodeURIComponent(file.name),
+          root(p) + (p.missing ? '/relink' : '/media?name=' + encodeURIComponent(file.name)),
           'PUT',
           file,
           true,
@@ -129,13 +153,14 @@ function App() {
       <div className="project-shell">
         {toast}
         {detail.error && <p role="alert">{String(detail.error)}</p>}
-        {p && p.media && <Studio key={p.id} p={p} report={report} go={home} />}
-        {p && !p.media && (
+        {p && p.media && !p.missing && <Studio key={p.id} p={p} report={report} go={home} />}
+        {p && (!p.media||p.missing) && (
           <div className="project-empty">
             <button className="pe-back" onClick={home}>
               <ArrowLeft size={16} /> Projekti
             </button>
             <h1>{p.name}</h1>
+            {p.missing && <p>Nedostaje original. Ponovo povežite snimak {p.media.name}.</p>}
             <label
               className="drop"
               onDragOver={(e) => e.preventDefault()}
@@ -217,6 +242,29 @@ function App() {
     </div>
   )
 }
+async function mount(){
+if(desktop){
+  try{
+    const draft=await desktop.recover()
+    if(draft){
+      // A renderer reload can race the final snapshot deletion. Never apply
+      // a draft through the URL before an explicit restore decision.
+      const saved=JSON.parse(draft)
+      const project=await api('/projects/'+saved.pid)
+      const rows=project.transcript.find((t:any)=>t.id==='edited')?.segments||[]
+      const clip=project.clip.find((c:any)=>c.id===saved.clip.id)
+      const reel=saved.reel&&project.clip.find((c:any)=>c.id===saved.reel.id)
+      const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
+      if(same(rows,saved.rows)&&same(clip,saved.clip)&&same(reel,saved.reel)){
+        await desktop.snapshot(null)
+        localStorage.removeItem(recoveryKey)
+      }else{
+        history.replaceState(null,'',location.pathname)
+        localStorage.setItem(recoveryKey,draft)
+      }
+    }else localStorage.removeItem(recoveryKey)
+  }catch{alert('Kopija za oporavak nije dostupna. Provjerite slobodan prostor.')}
+}
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider
     client={
@@ -230,3 +278,5 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </QueryClientProvider>,
 )
+}
+void mount()

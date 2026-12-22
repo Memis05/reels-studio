@@ -1,4 +1,5 @@
 /** Panels for the five project steps shown in the right-hand off-canvas of the project editor. */
+import { EncoderSelect, useRenderQuality } from './encoder'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -474,7 +475,7 @@ export function AiPanel({
       </Section>
       <label className="pe-check">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-        <span>Pristajem da se tekst titlova pošalje na doradu. Audio i video ostaju na računaru.</span>
+          <span>Pristajem da se tekst titlova s vremenima pošalje na doradu putem Codexa. Audio i video ostaju na računaru. Mogući su troškovi prema mom planu.</span>
       </label>
       <button
         className="pe-primary"
@@ -712,7 +713,7 @@ export function HighlightsPanel({
       </Section>
       <label className="pe-check">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-        <span>Odobravam slanje teksta titlova putem moje ChatGPT prijave.</span>
+          <span>Odobravam slanje teksta titlova s vremenima putem moje ChatGPT prijave. Mogući su troškovi prema mom planu.</span>
       </label>
       <button
         className="pe-primary"
@@ -801,7 +802,7 @@ export function PublishPanel({
   const ids = new Set(reels.map((c) => c.id))
   const renders: Dict[] = [...p.export].filter((e: Dict) => ids.has(e.clip)).reverse()
   const running = jobs.filter((j) => j.kind === 'render' && live(j))
-  const [quality, setQuality] = useState('standard')
+  const { quality, setQuality, amf, pending: savingEncoder } = useRenderQuality('high')
   const render = (ids: string[]) =>
     act(() => api(root(p) + '/render', 'POST', { ids, quality, confirm: true }), 'Generisanje reelsa je pokrenuto.')
   return (
@@ -809,12 +810,18 @@ export function PublishPanel({
       <Section title="Generisanje" hint="Reels se renderuje lokalno sa titlovima, layerima, introm i outrom.">
         <label className="pe-field">
           <span>Kvalitet</span>
-          <select value={quality} onChange={(e) => setQuality(e.target.value)}>
+          <select disabled={savingEncoder} value={quality} onChange={(e) => setQuality(e.target.value)}>
             <option value="preview">Brzi</option>
             <option value="standard">Standardni</option>
-            <option value="high">Visoki</option>
+            {amf && <option value="optimized">Optimizovano</option>}
+            <option value="high">{amf ? 'Visoki (maksimalni kvalitet)' : 'Visoki'}</option>
           </select>
         </label>
+        <div className="pe-field">
+          <span>Video enkoder</span>
+          <EncoderSelect />
+        </div>
+        <p className="pe-hint">Enkoder važi za sve projekte. {amf && 'Optimizovano cilja 5,59 Mb/s. '}Visoki kvalitet može povećati fajl.</p>
         {!reels.length && (
           <p className="pe-hint">Još nema reelsa. Napravite ga iz highlights prijedloga u koraku 4.</p>
         )}
@@ -832,7 +839,7 @@ export function PublishPanel({
                 <button className="pe-icon" aria-label={'Uredi ' + c.title} onClick={() => openEditor(c.id)}>
                   <Pencil size={14} />
                 </button>
-                <button className="pe-primary sm" onClick={() => render([c.id])}>
+                <button className="pe-primary sm" disabled={savingEncoder} onClick={() => render([c.id])}>
                   <Film size={14} /> Generiši
                 </button>
               </li>
@@ -840,7 +847,7 @@ export function PublishPanel({
           })}
         </ul>
         {reels.length > 1 && (
-          <button className="pe-ghost" onClick={() => render(reels.map((c) => c.id))}>
+          <button className="pe-ghost" disabled={savingEncoder} onClick={() => render(reels.map((c) => c.id))}>
             Generiši sve ({reels.length})
           </button>
         )}
@@ -877,7 +884,9 @@ function Rendered({ p, e, act }: { p: any; e: Dict; act: ReturnType<typeof useAc
         <b>{e.title}</b>
         <small>
           {e.kind === 'preview' ? 'Testni preview · ' : ''}
-          {e.meta?.width}×{e.meta?.height} · {fmt(e.meta?.duration || 0)}
+          {e.meta?.width}×{e.meta?.height} · {fmt(e.meta?.duration || 0)} · {e.encoder === 'amf' ? 'AMD AMF' : 'CPU x264'}
+          {e.quality === 'optimized' && ' · Optimizovano'}
+          {e.quality === 'high' && ' · Visoki'}
         </small>
         <div className="pe-row">
           <a className="pe-ghost sm" href={url + '?download=true'} download>

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { desktop, recoveryKey } from './desktop'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AudioLines,
@@ -44,6 +45,7 @@ import {
 } from 'lucide-react'
 import { api, root, source } from './api'
 import { Player } from './player'
+import { useRenderQuality } from './encoder'
 import { AiPanel, GeneratePanel, HighlightsPanel, Proposal, PublishPanel, Range } from './steps'
 import {
   CAPTION_DEFAULTS,
@@ -422,7 +424,7 @@ function StudioEditor({
       const doc = await api(root(p) + '/subtitles', 'PUT', { segments: rows })
       savedRev.current = doc.revision
       lastSaved.current = body
-      setSaveState('saved')
+      setSaveState(JSON.stringify(rowsRef.current)===body?'saved':'dirty')
       client.invalidateQueries({ queryKey: ['project', p.id] })
       return true
     } catch (e) {
@@ -452,7 +454,7 @@ function StudioEditor({
     try {
       await api(root(p) + '/clips/' + clip.id, 'PUT', clip)
       clipSaved.current = body
-      setClipState('saved')
+      setClipState(JSON.stringify(clipRef.current)===body?'saved':'dirty')
       return true
     } catch (e) {
       setClipState('dirty')
@@ -471,6 +473,73 @@ function StudioEditor({
   }, [clip, flushClip])
 
   const cap = clip.captions
+  const [typing,setTyping]=useState<{id:number,text:string}|null>(null)
+  useEffect(()=>{
+    if(!desktop)return
+    function input(e:Event){
+      const el=e.target as HTMLInputElement
+      if(!el.dataset?.segment)return
+      const id=Number(el.dataset.segment)
+      const row=rows.find(r=>r.id===id)
+      if(!row)return
+      const text=el.dataset.word===undefined?el.value:textOf(row.words.map((w,i)=>i===Number(el.dataset.word)?{...w,word:' '+el.value}:w))
+      setTyping(text===row.text?null:{id,text})
+    }
+    const reset=(e:Event)=>{if((e.target as HTMLElement).dataset?.segment)setTyping(null)}
+    document.addEventListener('input',input)
+    document.addEventListener('focusout',reset)
+    return ()=>{document.removeEventListener('input',input);document.removeEventListener('focusout',reset)}
+  },[rows])
+  const restoring = useRef<Dict|null>(null)
+  useEffect(()=>{
+    if(!desktop)return
+    try{
+      const draft=JSON.parse(localStorage.getItem(recoveryKey)||'null')
+      if(draft?.pid!==p.id)return
+      if(draft.rows)hist.commit(draft.rows)
+      if(draft.clip?.id===clip.id)setClip(draft.clip)
+      if(draft.reel&&p.clip.some((c:Dict)=>c.id===draft.reel.id)){
+        restoring.current=draft.reel
+        setReelId(draft.reel.id)
+      }
+    }catch{report('Oporavak nije uspio.')}
+  },[p.id])
+  useEffect(()=>{
+    if(restoring.current&&rclip?.id===restoring.current.id){
+      reel.commit(restoring.current)
+      restoring.current=null
+    }
+  },[rclip])
+  useEffect(()=>{
+    if(!desktop||restoring.current)return
+    const changed=!!typing||JSON.stringify(rows)!==lastSaved.current||JSON.stringify(clip)!==clipSaved.current||reel.state!=='saved'
+    desktop.state(changed)
+    try{
+      if(changed){
+        const draft=typing?rows.map(s=>s.id===typing.id?{...s,text:typing.text,words:retimeText(s,typing.text)}:s):rows
+        const body=JSON.stringify({pid:p.id,rows:draft,clip,reel:rclip})
+        desktop.snapshot(body).catch(e=>report(String(e)))
+        localStorage.setItem(recoveryKey,body)
+      }
+      else if(JSON.parse(localStorage.getItem(recoveryKey)||'null')?.pid===p.id){
+        localStorage.removeItem(recoveryKey)
+        desktop.snapshot(null).catch(e=>report(String(e)))
+      }
+    }catch{report('Nema prostora za kopiju oporavka.')}
+  },[rows,clip,rclip,saveState,clipState,reel.state,typing])
+  useEffect(()=>desktop?.subscribe(async command=>{
+    if(command!=='save'&&command!=='copy')return
+    if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
+    await new Promise(resolve=>requestAnimationFrame(resolve))
+    if(!await flushRows()||!await flushClip()||!await reel.flush())return
+    try{
+      if(command==='copy'){
+        const other=await api(root(p)+'/duplicate','POST')
+        await client.invalidateQueries({queryKey:['projects']})
+        location.hash=other.id
+      }else report('Projekat je sačuvan.')
+    }catch(e){report(String(e))}
+  }))
   const setCap = (patch: Dict) => setClip((c) => ({ ...c, captions: { ...c.captions, ...patch } }))
 
   // While a reel is open, playback stays inside its range.
@@ -630,13 +699,16 @@ function StudioEditor({
           ? 'Nespremljene izmjene'
           : 'Sve spremljeno'
 
+  const rendering = useRef(false)
   async function render(quality: string, preview = false) {
+    if(rendering.current)return
     if (!rows.length) {
       report('Prvo napravite titlove (Whisper ili ručno).')
       return
     }
-    if (!(await flushRows()) || !(await flushClip())) return
+    rendering.current=true
     try {
+      if (!(await flushRows()) || !(await flushClip())) return
       await api(root(p) + '/render', 'POST', {
         ids: [clip.id],
         preview,
@@ -648,6 +720,8 @@ function StudioEditor({
       client.invalidateQueries()
     } catch (e) {
       report(String(e))
+    } finally {
+      rendering.current=false
     }
   }
 
@@ -766,11 +840,12 @@ function StudioEditor({
     setTab('reel-layers')
     reveal()
   }
+  const direct = useRenderQuality('high')
   async function renderReel(preview: boolean) {
     if (!rclip) return
     if (!(await flushRows()) || !(await reel.flush())) return
     try {
-      await api(root(p) + '/render', 'POST', { ids: [rclip.id], preview, quality: 'standard', confirm: true })
+      await api(root(p) + '/render', 'POST', { ids: [rclip.id], preview, quality: preview ? 'standard' : direct.quality, confirm: true })
       report(preview ? 'Testni preview reelsa (5 s) je u redu.' : 'Generisanje reelsa je pokrenuto.')
       client.invalidateQueries()
       await closeReel('publish')
@@ -813,7 +888,12 @@ function StudioEditor({
           </div>
         ) : (
           <div className="pe-top-l">
-            <button className="pe-icon" aria-label="Nazad na projekte" title="Nazad na projekte" onClick={() => go('Projekti')}>
+            <button className="pe-icon" aria-label="Nazad na projekte" title="Nazad na projekte" onClick={async() => {
+              if(desktop&&(!(await flushRows())||!(await flushClip())||!(await reel.flush())))return
+              desktop?.state(false)
+              if(desktop){localStorage.removeItem(recoveryKey);await desktop.snapshot(null).catch(e=>report(String(e)))}
+              go('Projekti')
+            }}>
               <PanelLeft size={17} />
             </button>
             <h1 title={p.name}>{p.name}</h1>
@@ -858,7 +938,8 @@ function StudioEditor({
               <button className="pe-ghost sm" onClick={() => renderReel(true)}>
                 Testni preview
               </button>
-              <button className="pe-download" onClick={() => renderReel(false)}>
+              {direct.error && <small role="alert">{String(direct.error)}</small>}
+              <button className="pe-download" disabled={direct.pending} onClick={() => renderReel(false)}>
                 <Film size={15} /> Generiši reels
               </button>
             </>
@@ -1014,7 +1095,7 @@ function StudioEditor({
               make={make}
               openReel={(id) => openReel(id)}
               remove={removeSuggestions}
-              showPanel={() => setTab('highlights')}
+              showPanel={() => document.querySelector<HTMLSelectElement>('.pe-panel .model-picker select')?.focus()}
               generating={analysing}
             />
           </section>
@@ -1024,7 +1105,7 @@ function StudioEditor({
           <aside className="pe-panel" aria-label={panelTitle[tab]}>
             <div className="pe-panel-head">
               <strong>{panelTitle[tab]}</strong>
-              <button className="pe-icon" aria-label="Zatvori panel" onClick={() => setTab(rclip || tab !== 'highlights' ? null : 'highlights')}>
+              <button className="pe-icon" aria-label="Zatvori panel" onClick={() => setTab(null)}>
                 <X size={16} />
               </button>
             </div>
@@ -1130,7 +1211,7 @@ function StudioEditor({
             )}
             {tab === 'export' && (
               <div className="pe-body">
-                <ExportPanel p={p} clip={clip} jobs={jobs} render={render} />
+                <ExportPanel p={p} clip={clip} jobs={jobs} render={render} report={report} />
               </div>
             )}
           </aside>
@@ -1366,6 +1447,8 @@ function CaptionCard({
                   key={i}
                   autoFocus
                   className="cs-chip-input"
+                  data-segment={s.id}
+                  data-word={i}
                   defaultValue={w.word.trim()}
                   onBlur={(e) => {
                     editWord(s, i, e.target.value)
@@ -1399,6 +1482,7 @@ function CaptionCard({
         )}
         <textarea
           aria-label={'Tekst titla ' + n}
+          data-segment={s.id}
           value={text}
           rows={Math.min(4, Math.max(1, Math.ceil(text.length / 42)))}
           onChange={(e) => setText(e.target.value)}
@@ -1418,6 +1502,7 @@ function CaptionCard({
           <ul className="pe-inline-ai" onClick={(e) => e.stopPropagation()}>
             <Proposal
               v={proposal}
+              seek={seek}
               accept={() => resolve([proposal.id], true)}
               reject={() => resolve([proposal.id], false)}
             />
@@ -1592,6 +1677,7 @@ function WhisperPanel({
 }
 
 function ExportPanel({
+  report,
   p,
   clip,
   jobs,
@@ -1601,8 +1687,9 @@ function ExportPanel({
   clip: Dict
   jobs: Dict[]
   render: (q: string, preview?: boolean) => void
+  report: Report
 }) {
-  const [quality, setQuality] = useState('standard')
+  const { quality, setQuality, amf, pending, error } = useRenderQuality('standard')
   const exports = p.export.filter((e: Dict) => e.clip === clip.id).reverse()
   const active = jobs.filter(
     (j) => ['render', 'preview'].includes(j.kind) && ['queued', 'running'].includes(j.status),
@@ -1616,16 +1703,18 @@ function ExportPanel({
         renderuju istim alatom kao „Tačan render“ preview.
       </p>
       <Field label="Kvalitet">
-        <select value={quality} onChange={(e) => setQuality(e.target.value)}>
+        <select disabled={pending} value={quality} onChange={(e) => setQuality(e.target.value)}>
           <option value="preview">Brzi (manji fajl)</option>
           <option value="standard">Standardni</option>
-          <option value="high">Visoki (sporije)</option>
+          {amf && <option value="optimized">Optimizovano</option>}
+          <option value="high">{amf ? 'Visoki (maksimalni kvalitet)' : 'Visoki (sporije)'}</option>
         </select>
       </Field>
-      <button className="cs-accent wide" onClick={() => render(quality)}>
+      {error && <small role="alert">{String(error)}</small>}
+      <button className="cs-accent wide" disabled={pending || active.length>0} onClick={() => render(quality)}>
         <Film size={16} /> Renderuj video
       </button>
-      <button className="wide" onClick={() => render('preview', true)}>
+      <button className="wide" disabled={active.length>0} onClick={() => render('preview', true)}>
         Testni preview prvih 5 s
       </button>
       {active.map((j) => (
@@ -1645,7 +1734,7 @@ function ExportPanel({
           <div>
             <b>{e.kind === 'preview' ? 'Preview' : 'Finalni MP4'}</b>
             <small>
-              {e.meta?.width}×{e.meta?.height} · {stamp(e.meta?.duration || 0, false)} · {e.quality}
+              {e.meta?.width}×{e.meta?.height} · {stamp(e.meta?.duration || 0, false)} · {e.quality === 'optimized' ? 'Optimizovano' : e.quality} · {e.encoder === 'amf' ? 'AMD AMF' : 'CPU x264'}
             </small>
             <div className="cs-links">
               <a href={'/api' + root(p) + '/exports/' + e.id + '?download=true'} download>
@@ -1656,7 +1745,7 @@ function ExportPanel({
               </a>
               <button
                 className="link"
-                onClick={() => api(root(p) + '/exports/' + e.id + '/folder', 'POST').catch(() => {})}
+                onClick={() => api(root(p) + '/exports/' + e.id + '/folder', 'POST').catch(e=>report(String(e)))}
               >
                 Otvori folder
               </button>
@@ -1714,9 +1803,13 @@ function Stage({
 
   // Exact server-side overlay (same rasterizer as the MP4 render), debounced.
   const [png, setPng] = useState('')
+  const [previewError, setPreviewError] = useState(false)
   const key = exact ? JSON.stringify([clip.captions, W, H, current?.seg.id, current?.highlight, current?.words.join(' ')]) : ''
   useEffect(() => {
+    setPng('')
+    setPreviewError(false)
     if (!exact) return
+    const controller = new AbortController()
     let url = ''
     const t = setTimeout(async () => {
       try {
@@ -1725,17 +1818,20 @@ function Stage({
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Studio-Token': token },
           body: JSON.stringify({ clip: { ...clip, layers: [] }, time: Math.min(time, clip.end - clip.start) }),
+          signal: controller.signal,
         })
-        if (r.ok) {
-          url = URL.createObjectURL(await r.blob())
-          setPng(url)
-        }
+        if (!r.ok) throw Error('overlay')
+        const image = await r.blob()
+        if (controller.signal.aborted) return
+        url = URL.createObjectURL(image)
+        setPng(url)
       } catch {
-        /* preview is best-effort */
+        if (!controller.signal.aborted) setPreviewError(true)
       }
     }, 120)
     return () => {
       clearTimeout(t)
+      controller.abort()
       if (url) URL.revokeObjectURL(url)
     }
   }, [key])
@@ -1788,8 +1884,9 @@ function Stage({
             </div>
           </>
         )}
+        {exact && previewError && <p role="alert" className="notice">Tačan prikaz nije dostupan. Isključite i ponovo uključite pregled.</p>}
         {exact && png ? (
-          <img className="cs-exact" src={png} alt="" />
+          <img className="cs-exact" src={png} alt="" onError={() => setPreviewError(true)} />
         ) : (
           current && (
             <CaptionText
@@ -1883,6 +1980,18 @@ function Timeline({
   const scroller = useRef<HTMLDivElement>(null)
   const [viewW, setViewW] = useState(800)
   const [zoom, setZoom] = useState(0) // 0 = fit whole video
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    // React delegates wheel events passively. Ctrl+wheel must zoom only the timeline.
+    const zoomTimeline = (event: WheelEvent) => {
+      if (!event.ctrlKey || !event.deltaY) return
+      event.preventDefault()
+      setZoom((z) => Math.max(0, Math.min(14, z + (event.deltaY < 0 ? 1 : -1))))
+    }
+    el.addEventListener('wheel', zoomTimeline, { passive: false })
+    return () => el.removeEventListener('wheel', zoomTimeline)
+  }, [])
   const zoomed = useRef(false)
   useEffect(() => {
     const el = scroller.current
@@ -1921,6 +2030,7 @@ function Timeline({
 
   const wave = useQuery({
     queryKey: ['waveform', p.id],
+    gcTime: 0,
     queryFn: () => api('/projects/' + p.id + '/waveform'),
     enabled: !!p.media.audio,
     staleTime: Infinity,
@@ -2159,12 +2269,6 @@ function Timeline({
           className="cs-scroll"
           ref={scroller}
           onScroll={(e) => setScrollX((e.target as HTMLElement).scrollLeft)}
-          onWheel={(e) => {
-            if (e.ctrlKey) {
-              e.preventDefault()
-              setZoom((z) => Math.max(0, Math.min(14, z + (e.deltaY < 0 ? 1 : -1))))
-            }
-          }}
         >
           <div className="cs-inner" style={{ width: width + 2 * pad }}>
             <div

@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -42,6 +43,7 @@ def package_ready(python, module, mtime):
         return (
             subprocess.run(
                 [python, "-c", "import " + module],
+                stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=90,
@@ -119,6 +121,81 @@ def profile_info(profile):
     )
 
 
+def windows_adapters():
+    if os.name != "nt":
+        return []
+    import win32api
+    names = []
+    for index in range(32):
+        try:
+            adapter = win32api.EnumDisplayDevices(None, index)
+        except win32api.error:
+            break
+        if adapter.DeviceID.startswith("PCI") and adapter.DeviceString not in names:
+            names.append(adapter.DeviceString)
+    return names
+
+
+_probe_lock = threading.Lock()
+
+
+def display_adapters():
+    try:
+        return windows_adapters()
+    except (ImportError, OSError):
+        return []
+
+
+@lru_cache(maxsize=1)
+def _probe_amf():
+    from .render import video_options
+    if not any("amd" in name.lower() or "radeon" in name.lower() for name in display_adapters()):
+        return False
+    try:
+        probe_encoder(video_options("amf", "optimized"))
+        return True
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def amf_available():
+    # Settings and diagnostics may arrive together on first launch.
+    with _probe_lock:
+        return _probe_amf()
+
+
+def probe_encoder(options):
+    media.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i",
+               "testsrc2=s=640x360:r=25", "-frames:v", "4", "-an",
+               *options, "-f", "null", "-"], 15)
+
+
+@router.get("/api/system/gpu")
+@lru_cache(maxsize=1)
+def gpu_diagnostics():
+    # Run only on the system settings page. Encoder listings alone say
+    # nothing about driver support. Exercise real frames without media files.
+    adapters = display_adapters()
+    detected = " ".join(adapters).lower()
+    checks = {}
+    if "amd" in detected or "radeon" in detected:
+        checks["h264_amf"] = amf_available()
+    for vendor, encoder in (("nvidia", "h264_nvenc"), ("intel", "h264_qsv")):
+        if vendor not in detected:
+            continue
+        try:
+            probe_encoder(["-c:v", encoder])
+            checks[encoder] = True
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            checks[encoder] = False
+    try:
+        cuda = int(media.run([interpreter("faster"), "-c",
+            "import ctranslate2;print(ctranslate2.get_cuda_device_count())"], 15).strip())
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        cuda = None
+    return dict(adapters=adapters, encoders=checks, cuda=cuda)
+
+
 @router.get("/api/system")
 def system():
     gpu = None
@@ -142,6 +219,8 @@ def system():
         aligners=[p.name for p in (MODELS / "alignment").glob("*") if p.is_dir()],
         diarization=(MODELS / "diarization" / "config.yaml").is_file(),
         cpu=platform.processor() or platform.machine(),
+        arch=platform.machine(),
+        disk=shutil.disk_usage(db.ROOT).free,
         ram=psutil.virtual_memory().available,
         gpu=gpu,
         ffmpeg=shutil.which("ffmpeg"),
@@ -193,6 +272,10 @@ def schedule(pid: str, operation: Literal["transcribe", "compare"], opt: SpeechO
         if operation == "compare" and opt.start >= meta["duration"]:
             raise ValueError("Početak je izvan snimka.")
         base_revision = subtitles.active(pid, conn).get("revision")
+        for row in conn.execute("SELECT id,args FROM jobs WHERE project=? AND kind=? AND status IN ('queued','running')", (pid, operation)):
+            args = json.loads(row["args"])
+            if all(args.get(key) == value for key, value in opt.model_dump().items()) and args.get("base_revision") == base_revision:
+                return {"id":row["id"]}
         return {
             "id": enqueue(
                 conn,
@@ -214,7 +297,12 @@ def download(profile: str, confirm: bool = False):
     info = profile_info(profile)
     if not info["installed"] or info["downloaded"]:
         raise ValueError(info["reason"] or "Model je već dostupan.")
+    if shutil.disk_usage(db.ROOT).free < info["estimated_gb"] * 1.2e9:
+        raise ValueError("Nema dovoljno slobodnog prostora za model.")
     with db.tx(True) as conn:
+        for row in conn.execute("SELECT id,args FROM jobs WHERE kind='download' AND status IN ('queued','running')"):
+            if json.loads(row["args"])["profile"] == profile:
+                return {"id": row["id"]}
         return {"id": enqueue(conn, None, "download", {"profile": profile})}
 
 
@@ -266,6 +354,24 @@ def inference_rss(process):
     return total
 
 
+def receive_model(jid, command, folder, expected):
+    deadline = time.monotonic() + 14400
+    with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL, env={**os.environ,"HF_HUB_DISABLE_TELEMETRY":"1"}) as proc:
+        while proc.poll() is None:
+            if time.monotonic() > deadline:
+                proc.kill()
+                raise ValueError("Preuzimanje je isteklo. Pokušajte ponovo.")
+            try:
+                total = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+                log(jid, f"Preuzeto {total//10**6} MB · provjera integriteta prije instalacije", min(0.99,total/expected))
+            except FileNotFoundError:
+                pass
+            time.sleep(1)
+        if proc.returncode:
+            raise ValueError("Preuzimanje ili provjera modela nije uspjela. Provjerite internet i prostor pa ponovite.")
+
+
 def perform(jid, pid, kind, args):
     profile = args["profile"]
     _, engine, size = PROFILES[profile]
@@ -278,23 +384,20 @@ def perform(jid, pid, kind, args):
             dest.mkdir(exist_ok=True)
             code = "import sys,whisper; whisper._download(whisper._MODELS['large-v3'],sys.argv[1],False)"
             with tempfile.TemporaryDirectory() as temp:
-                subprocess.run(
-                    [interpreter(engine), "-c", code, temp], check=True, timeout=14400
-                )
+                receive_model(jid, [interpreter(engine), "-c", code, temp], Path(temp), 3.1e9)
                 (Path(temp) / "large-v3.pt").replace(dest / "large-v3.pt")
         else:
             with tempfile.TemporaryDirectory() as temp:
                 dest = Path(temp) / "snapshot"
-                subprocess.run(
+                receive_model(jid,
                     [
                         interpreter(engine),
-                        "-c",
-                        "from huggingface_hub import snapshot_download; import sys; snapshot_download(sys.argv[1],local_dir=sys.argv[2])",
+                        str(Path(__file__).with_name("verified_model.py")),
                         "Systran/faster-whisper-" + size,
                         str(dest),
                     ],
-                    check=True,
-                    timeout=14400,
+                    dest,
+                    1.5e9 if profile=="medium" else 3.1e9,
                 )
                 dest.replace(MODELS / profile)
         return []
@@ -348,6 +451,7 @@ def perform(jid, pid, kind, args):
                     ],
                     stdout=subprocess.DEVNULL,
                     stderr=errors,
+                    stdin=subprocess.DEVNULL,
                     env={
                         **os.environ,
                         "HF_HUB_OFFLINE": "1",

@@ -45,12 +45,25 @@ def tx(write=False):
 
 
 def init():
+    import sqlite3
     from alembic.config import Config
     from alembic import command
+    from alembic.script import ScriptDirectory
 
     cfg = Config()
     cfg.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
     with engine.connect() as conn:
+        if conn.dialect.has_table(conn, "projects"):
+            head = ScriptDirectory.from_config(cfg).get_current_head()
+            current = conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar()
+            if current != head:
+                copy = ROOT / ("backup-" + uid() + ".sqlite3")
+                backup = sqlite3.connect(copy)
+                try:
+                    conn.connection.driver_connection.backup(backup)
+                finally:
+                    backup.close()
+            conn.commit()
         conn.exec_driver_sql("PRAGMA journal_mode=WAL")
         conn.commit()
         cfg.attributes["connection"] = conn

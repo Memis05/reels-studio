@@ -19,7 +19,8 @@ router = APIRouter()
 FILE = db.ROOT / "settings.json"
 EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
 Effort = Literal["minimal", "low", "medium", "high", "xhigh", "max"]
-DEFAULTS = {"codex_model": None, "codex_effort": "high"}
+Encoder = Literal["cpu", "amf"]
+DEFAULTS = {"encoder": "auto", "codex_model": None, "codex_effort": "high"}
 _lock = threading.Lock()
 _cache = {"at": 0.0, "models": None}
 
@@ -38,13 +39,42 @@ class Global(BaseModel):
 
 @router.get("/api/settings")
 def get_settings():
-    return load()
+    return resolved_settings(load())
+
+
+def resolved_settings(data):
+    from .speech import amf_available
+
+    mode = data["encoder"]
+    encoder = "amf" if mode in ("auto", "amf") and amf_available() else "cpu"
+    return {**data, "encoder_mode": mode, "encoder": encoder}
 
 
 @router.put("/api/settings")
 def put_settings(body: Global):
+    return resolved_settings(save_patch(body.model_dump()))
+
+
+class EncoderChoice(BaseModel):
+    encoder: Encoder | Literal["auto"]
+
+
+@router.put("/api/settings/encoder")
+def put_encoder(body: EncoderChoice):
+    if body.encoder == "amf":
+        require_amf()
+    return resolved_settings(save_patch(body.model_dump()))
+
+
+def require_amf():
+    from .speech import amf_available
+    if not amf_available():
+        raise ValueError("AMD AMF nije dostupan. Provjerite drajver ili odaberite CPU u Postavke → Sistem.")
+
+
+def save_patch(patch):
     with _lock:
-        data = {**load(), **body.model_dump()}
+        data = {**load(), **patch}
         tmp = FILE.with_suffix(".tmp")
         tmp.write_text(db.pack(data), "utf-8")
         tmp.replace(FILE)

@@ -68,6 +68,8 @@ export function ago(seconds: number) {
 /* ---------- Dialog (rename / new folder / confirm) ---------- */
 
 export type DialogRequest = {
+  cancel?:string
+  dismiss?:()=>void
   title: string
   description?: string
   label?: string
@@ -100,7 +102,8 @@ export function LibraryDialog({
       ref={ref}
       className="lib-dialog"
       onClose={close}
-      onClick={(e) => e.target === ref.current && close()}
+        onCancel={e=>{if(request?.dismiss)e.preventDefault()}}
+        onClick={(e) => !request?.dismiss && e.target === ref.current && close()}
     >
       {request && (
         <form
@@ -131,8 +134,8 @@ export function LibraryDialog({
             </label>
           )}
           <div className="lib-dialog-actions">
-            <button type="button" className="ghost" onClick={close}>
-              Odustani
+            <button type="button" className="ghost" onClick={()=>{request.dismiss?.();close()}}>
+              {request.cancel||'Odustani'}
             </button>
             <button
               className={request.danger ? 'danger' : 'solid'}

@@ -9,11 +9,21 @@ export const Player = forwardRef<HTMLVideoElement, Props>(function Player(
   const [status, setStatus] = useState(''),
     [fallback, setFallback] = useState(false),
     [failed, setFailed] = useState(false)
+  const element = React.useRef<HTMLVideoElement>(null)
+  React.useImperativeHandle(ref, () => element.current!, [])
   const cancelled = React.useRef(false)
   React.useEffect(() => {
+    const player = element.current
     cancelled.current = false
     return () => {
       cancelled.current = true
+      // A detached video can retain its decoder and surfaces until GC.
+      // Leave a connected element alone during React effect replays.
+      if (player && !player.isConnected) {
+        player.pause()
+        player.removeAttribute('src')
+        player.load()
+      }
     }
   }, [])
   async function recover() {
@@ -48,7 +58,7 @@ export const Player = forwardRef<HTMLVideoElement, Props>(function Player(
     <>
       <video
         {...attrs}
-        ref={ref}
+        ref={element}
         src={
           fallback
             ? '/api' +

@@ -162,3 +162,52 @@ Provjere:
 - `scripts/test-windows.ps1`: 40 prošlo, 2 preskočena zbog pristanka. Novi su `test_ai_edited_captions_keep_word_by_word_timing` i `test_layer_order_decides_what_is_in_front`;
 - `npm run build`;
 - `studio-smoke.mjs` i `windows-smoke.mjs` prolaze (redoslijed layera, sakrivanje, prikaz kao u renderu).
+
+## Electron · lokalna grana
+Evidencija migracije, rezultata i nastavka je u [MIGRATION_PROGRESS.md](../MIGRATION_PROGRESS.md). Web i Electron dev koriste isti Vite build. Nema objave.
+
+Windows 0.1.2 NSIS je lokalno instaliran nakon provjere nadogradnje 0.1.0 → 0.1.1. Izolovani editor, render, oporavak, sistemski dijalozi, biblioteka i CPU ASR imaju ponovljive testove. [Mjerenja](qa/PERFORMANCE.md) i [vizuelne razlike](qa/VISUAL_COMPARISON.md). Nema potvrde svih kontrola ili javne distribucije.
+
+Windows 0.1.4 popravlja preciznost galerije i otkazivanje pregleda. Ponovljeni frontend build, web, Electron dev i instalirani windows-smoke PASS. Nadogradnja zadržava original. Novi pojedinačni testovi i logovi opisani su u MIGRATION_PROGRESS.md.
+
+Windows x64 0.1.10 je lokalni nepotpisani testni paket. Nadogradnja i deinstalacija sačuvale su probni projekat. [QA izvještaj](qa/QA_REPORT.md) bilježi 443/463 potvrđenih radnji nakon pojedinačnih ponavljanja, 15 blokiranih i pet neizvršenih. Ograničenja za fizičke uređaje, račune, macOS i javnu distribuciju ostaju otvorena. [Nastavak](../MIGRATION_PROGRESS.md).
+
+Dodatni lokalni QA 0.1.10 uključuje deset izvoza, prekid zasebnog radnika i lokalni simulirani izvor modela. Puni lokalni pytest sa tri nova testa završio je sa 46 PASS i 2 SKIP. Detalji i ograničenja su u [QA izvještaju](qa/QA_REPORT.md).
+
+0.1.11 ispravlja zastarjeli status nakon brze prijave i čisti otkazane ili odgođene instalere. Windows 11 x64, 15 grupa u jednom prolazu, 456/463 scenarija uključujući 16 sa simuliranim servisima. Dva blokirana i pet izvan aktivnog interfejsa. Detalji su u [QA izvještaju](qa/QA_REPORT.md). Deinstalacija probne kopije sačuvala je raniji projekat. Nema objave.
+
+### Windows 0.1.12 · provjera izvoza
+
+- [Mjerenja kvaliteta i memorije](qa/REELS_QUALITY.md). Testna slika sa slojevima i dva dodatna snimka u profilu Visoki, na istom području bez grafike SSIM 0,934122 → 0,989384. Vrh radnika 822,6 → 432,8 MiB. Veličina 4,66 → 37,95 MB na sintetičkom šumu. Instalirani Python i FFmpeg u output/quality-installed.log. CPU x264, bez tvrdnje o ubrzanju izvoza preko GPU.
+- 47 API testova prošlo uz 2 preskočena mrežna testa i upozorenje Starlette za testni klijent. Produkcijski frontend, web editor i testovi nadogradnji prošli. Instalacija 0.1.11 pa nadogradnja 0.1.12 vratile 0. Potvrđena ranija datoteka i njenih 120593 B u testnom projektu. Poređenje svih 7030 datoteka sa win-unpacked prošlo. U toku je preostali QA instalirane aplikacije.
+
+### Windows 0.1.15 · instalacija i slika
+
+- Nadogradnja sa 0.1.12 završila kodom 0. output/0115-retained.log i output/0115-files.log potvrđuju raniji projekat i originalni sadržaj te 7030 datoteka u instalaciji. SHA-256 0316538c0906976925160ff327940e7b20ba9b7fe600de96a1924c933c2b816a. API 48 prošlo, 2 vanjska testa preskočena. Produkcijski build, web i instalirani windows-smoke prošli. CPU x264, AMF i D3D11VA provjereni odvojeno. Sva tri statusa prikaza enabled. Poređenje iz output/0115-visual.log identično RGB sa 0.1.11 i 0.1.12 na 9 veličina. Šumoviti spojeni Visoki SSIM 0,989384, 432,7 MiB. Bez dodatnog šuma 0,999887, 428,9 MiB. Vidi output/quality-0115.log i output/quality-0115-clean.log. Preostale instalacijske grupe i konačni inventar u toku.
+
+### 0.1.15 · završni Windows QA
+
+- Izvor aplikacije a5f85c7 uz e372ffc. Svih 15 instaliranih grupa završilo je kodom 0. Provjereno 456/463 (98,49%) od čega 16 simulirano, 0 FAIL, 2 BLOCKED, 5 NOT RUN. UI_CONTROLS.csv generisan iz output/0115-*.log. Inventar 411 lokacija, bez zastarjelih veza. Dodatni testovi skaliranja i 104/104 geometrije elemenata prošli. Opis ograničenja i ponavljanja u docs/qa/QA_REPORT.md, PERFORMANCE.md, REELS_QUALITY.md, VISUAL_COMPARISON.md i MISSING_IDS.md.
+- Dva testa od 120 brzih otvaranja završila su bez greške i zaostalih procesa. Izolovano GPU proces 271 → 470 → 325,3 MiB nakon 120 s mirovanja. Ranija razvojna greška mrežnog bafera nije se ponovila, uzrok otvoren. Potrebna višesatna provjera, drugi fizički monitor, čista Windows mašina i drugi GPU. Ostaju 5 radnji nemontirane Versions i stvarni potpisani update. Nema novih vanjskih slanja, objave ili rada na drugim OS-ovima.
+- Deinstalacija probne verzije vratila 0, uklonjeni su EXE i Start prečica. Ponovo provjereni raniji ID, 120593 B i SHA-256 testnog izvora. Instaler i .sha256 ostaju u output/distribution. Za nastavak koristiti 0.1.15, kontrolni zbir u QA_REPORT.md i sačuvani odvojeni output/upgrade-qa. Korisnički podaci nisu testna baza.
+
+### 0.1.16 · AMD AMF, kvalitet i brzina
+
+- Testna instalacija Windows x64 na Ryzen 7 5800X i Radeon RX 5700 XT. 7030 datoteka prošlo poređenje sa win-unpacked. Izbor enkodera u sistemskim postavkama i završnom panelu, testni pregled i pojedinačni izvoz provjereni u output/0116-windows-smoke.log. Izolovani NV12 test output/0116-nv12.log 25/25 kadrova, najniži PSNR 59,91 dB. Dev i instalirani izlazi H.264, AAC.
+- 18 izvoza, triput po enkoderu za svaki od tri izvora. Vidjeti docs/qa/AMD_AMF.md i output/quality-0116-*.log. Sa titlovima, logotipom, gradijentom, uvodom i odjavom u 12 s videu CPU Visoki 15,80 s, AMF Visoki 6,36 s. SSIM prema cijeloj referenci 0,994568 i 0,992897. Na šumovitom primjeru AMF je imao viši SSIM, na čistom je kvalitet sličan. CPU ostaje početni izbor. Završna provjera ostalih grupa i ažuriranje matrice u toku.
+
+### 0.1.16 · završna provjera
+
+- Aplikacija 7b5ceef. Svih 15 instaliranih Windows grupa prošlo u istom pokretanju. 459/466 PASS, 16 simulacija među prolazima, dva blokirana i pet neizvršenih kao u 0.1.15. 414 lokacija, bez zastarjelih veza. output/0116-publish.log potvrđuje izbor AMF-a, trajnost nakon ponovnog učitavanja, direktni i grupni izvoz. Dodatni output/0116-amf-sync.log potvrđuje sva tri profila na AMD, prekid i ponavljanje, A/V +3, +19, +11 ms, gašenje procesa. 9/9 snimaka osnovnog editora piksel po piksel jednako 0.1.15.
+- Probna instalacija uklonjena s kodom 0. Izvor i raniji ID potvrđeni ponovo iz baze samo za čitanje. Instaler ostaje u output/distribution. Dokumentacija i ponavljanje u docs/qa/AMD_AMF.md i docs/qa/QA_REPORT.md. Bez objave ili novih vanjskih slanja.
+
+### 0.1.17 · potvrda GPU profila
+
+- AMD AMF sada nudi Optimizovano kao zadani izvoz s VBR ciljem 5586 kbit/s i AAC 256 kbit/s. Visoki ostaje dostupan s CQP 10/12. CPU je i dalje početni enkoder. Izbor se provjerava pri učitavanju i promjeni enkodera.
+- output/0117-publish.log potvrđuje ručni Visoki i tri optimizovana izvoza kroz direktni i grupni tok. output/0117-amf-sync.log potvrđuje sva četiri profila, ponavljanje prekinutog posla i A/V odstupanje do 19 ms. API 50 prošlo, 2 mrežna preskočena. Produkcijski build, web editor, 15 instaliranih grupa i dodatni AMF test prošli. Windows 461/468, pet kontrola verzija titlova neizvršeno, monitor i potpisana nadogradnja blokirani.
+- NSIS 0.1.17 u output/distribution. Probna instalacija uklonjena, testni izvor očuvan. Nema objave. Ponavljanje i ograničenja u docs/qa/QA_REPORT.md.
+
+### 0.1.18 · potvrda automatskog izbora
+
+- Novi korisnički profil na RX 5700 XT automatski koristi AMD AMF i Optimizovano. Ručni izbor CPU-a ostaje sačuvan. output/0118-publish.log potvrđuje direktni i grupni izvoz, 0118-amf-sync.log sva četiri AMF profila, 0118-render-recovery.log tri CPU izvoza. Simulirani nedostupan uređaj i drajver te stvarno ponavljanje kodiranja na x264 nakon namjerno izazvane greške potvrđeni u apps/api/tests/test_render.py.
+- API 52 prošlo, dva mrežna testa preskočena. Build, web i svih 15 instaliranih Windows grupa prošli. Matrica 462/469 s ranijih sedam otvorenih stavki. Uklonjena probna instalacija, potvrđen testni izvor. Lokalni nepotpisani instalacijski paket ostaje u output/distribution. Detalji u docs/qa/QA_REPORT.md.

@@ -82,7 +82,7 @@ def test_gradient_and_bumpers_render(client, project, movie):
         intro = client.post(project + "/assets?name=intro.mp4", content=f).json()
     assert intro["type"] == "video"
     c = client.post(project + "/clips", json={"start": 1, "end": 3}).json()
-    c.update(width=270, height=480, intro=intro["id"], outro="builtin:outro")
+    c.update(width=270, height=480, fps=30000/1001, intro=intro["id"], outro="builtin:outro")
     c["layers"] = [dict(id="g", type="gradient", x=0, y=0.5, w=1, h=0.5, color="#000000")]
     bad = {**c, "intro": "nepostojeci"}
     assert client.put(project + "/clips/" + c["id"], json=bad).status_code == 400
@@ -94,6 +94,8 @@ def test_gradient_and_bumpers_render(client, project, movie):
     job = wait(client, jid, pid)
     assert job["status"] == "done", job
     item = client.get(project).json()["export"][-1]
+    assert abs(item["meta"]["fps"] - 30000/1001) < .01
+    assert item["meta"]["audio"]
     # 7 s intro + 2 s reel + bundled outro
     assert item["meta"]["duration"] > 9.5
     assert (item["meta"]["width"], item["meta"]["height"]) == (270, 480)

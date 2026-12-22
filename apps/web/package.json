@@ -4,26 +4,34 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "desktop": "npm run build && electron desktop",
+    "package": "tsc --noEmit && node tests/package.mjs",
+    "unpacked": "tsc --noEmit && node tests/package.mjs --dir",
+    "qa": "node tests/studio-smoke.mjs && node tests/windows-smoke.mjs",
     "build": "tsc --noEmit && vite build",
     "dev": "vite --host 127.0.0.1"
   },
   "dependencies": {
+    "@base-ui/react": "^1.0.0",
     "@tailwindcss/vite": "^4.1.0",
     "@tanstack/react-query": "^5.80.0",
-    "@base-ui/react": "^1.0.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "tailwind-merge": "^3.3.0",
     "lucide-react": "^0.468.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "tailwind-merge": "^3.3.0",
     "tailwindcss": "^4.1.0",
     "zustand": "^5.0.0"
   },
   "devDependencies": {
+    "@fontsource/outfit": "5.3.1",
     "@playwright/test": "^1.52.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "prettier": "3.10.3",
     "typescript": "^5.8.0",
     "vite": "^7.0.0"
   }

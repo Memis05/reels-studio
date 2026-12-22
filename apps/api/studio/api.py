@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import shutil
 import time
@@ -119,6 +120,8 @@ def projects():
 def detail(pid: str):
     with db.tx() as conn:
         p = db.project(pid, conn)
+        if p["media"]:
+            p["missing"] = not (db.folder(pid) / p["media"]["file"]).is_file()
         for kind in [
             "clip",
             "suggestion",
@@ -161,14 +164,16 @@ async def upload(pid: str, name: str, request: Request):
     base.mkdir(parents=True, exist_ok=True)
     path = base / (db.uid() + ext)
     thumb = path.with_suffix(".jpg")
+    digest = hashlib.sha256()
     try:
         with path.open("xb") as dest:
             async for chunk in request.stream():
                 if chunk:
+                    await asyncio.to_thread(digest.update, chunk)
                     await asyncio.to_thread(dest.write, chunk)
         meta = await asyncio.to_thread(media.probe, path)
         await asyncio.to_thread(media.thumbnail, path, thumb, meta)
-        meta.update(file=path.name, thumb=thumb.name, name=Path(name).name)
+        meta.update(file=path.name, thumb=thumb.name, name=Path(name).name, sha256=digest.hexdigest())
         with db.tx(True) as conn:
             if (
                 conn.execute(
