@@ -12,7 +12,7 @@
   --panel: #191c23;
   --line: #343946;
   --muted: #aeb6c5;
-  --accent: #a78bfa;
+  --accent: #62d3f5;
 }
 * {
   box-sizing: border-box;
@@ -174,7 +174,7 @@ button svg {
 }
 button.primary,
 .primary {
-  background: #8b5cf6;
+  background: #3ec6f0;
   color: #ffffff;
   border-color: transparent;
   font-weight: 400;
@@ -184,7 +184,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 a:focus-visible {
-  outline: 2px solid #c4b5fd;
+  outline: 2px solid #8fdcf5;
   outline-offset: 2px;
 }
 main {
@@ -250,7 +250,7 @@ small,
 }
 .frame {
   padding: 20px;
-  background: #241f36;
+  background: #10262f;
   border-radius: 15px;
 }
 .empty p,
@@ -292,10 +292,10 @@ small,
   background: #090a0d;
 }
 .notice {
-  background: #241f36;
+  background: #10262f;
   padding: 10px 16px;
   margin-bottom: 16px;
-  border: 1px solid #4c3d7a;
+  border: 1px solid #1f5f78;
   border-radius: 8px;
   display: flex;
   justify-content: space-between;
@@ -326,6 +326,82 @@ textarea {
 input[type='checkbox'] {
   width: auto;
 }
+/* Customisable selects: the chevron sits a little in from the edge and the
+   open list follows the app's dark surfaces and blue accent. */
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+  }
+  select::picker-icon {
+    content: '';
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-inline: auto 2px;
+    background-color: currentColor;
+    opacity: 0.6;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    transition: rotate 0.2s ease;
+  }
+  select:open::picker-icon {
+    rotate: 180deg;
+  }
+  select:disabled {
+    cursor: default;
+  }
+  ::picker(select) {
+    margin-block: 6px;
+    padding: 4px;
+    color: #ececee;
+    background: #1d1d1f;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  }
+  option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: 13px;
+    color: #d6d7db;
+    cursor: pointer;
+    outline: none;
+  }
+  option:hover,
+  option:focus-visible {
+    background: rgba(255, 255, 255, 0.07);
+    color: #ffffff;
+  }
+  option:checked {
+    background: rgba(62, 198, 240, 0.14);
+    color: #ffffff;
+  }
+  option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: #3ec6f0;
+  }
+  option:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  optgroup {
+    padding: 4px 0;
+    font-size: 11.5px;
+    color: #8c8c94;
+  }
+}
 .fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
@@ -348,10 +424,10 @@ pre {
   overflow-wrap: anywhere;
 }
 a {
-  color: #c4b5fd;
+  color: #8fdcf5;
 }
 progress {
-  accent-color: #8b5cf6;
+  accent-color: #3ec6f0;
 }
 @media (max-width: 780px) {
   main {

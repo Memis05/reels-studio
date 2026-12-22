@@ -44,9 +44,9 @@
   --pe-text: #ececee;
   --pe-muted: #8c8c94;
   --pe-cyan: #3ec6f0;
-  --pe-purple: #2b1a57;
-  --pe-purple2: #7c5cff;
-  --cs-accent: #7c5cff;
+  --pe-accent-deep: #0f3a4a;
+  --pe-accent: #3ec6f0;
+  --cs-accent: #3ec6f0;
   --cs-accent2: #ffffff;
   --cs-panel2: #1c1c1e;
   --cs-line: var(--pe-line);
@@ -162,7 +162,7 @@
 .pe-job i {
   position: absolute;
   inset: 0 auto 0 0;
-  background: rgba(124, 92, 255, 0.28);
+  background: rgba(62, 198, 240, 0.28);
   transition: width 0.4s;
 }
 
@@ -650,7 +650,7 @@
 .pe-bar i {
   position: absolute;
   inset: 0 auto 0 0;
-  background: linear-gradient(90deg, var(--pe-purple2), var(--pe-cyan));
+  background: linear-gradient(90deg, #1f7ab2, var(--pe-cyan));
   transition: width 0.4s;
 }
 .pe-bar.labeled {
@@ -704,7 +704,7 @@
   background: #f87171;
 }
 .pe-feed li.pending > i {
-  background: var(--pe-purple2);
+  background: var(--pe-accent);
   animation: pe-pulse 1.2s infinite;
 }
 .pe-feed li.reasoning {
@@ -784,10 +784,10 @@
   padding: 10px;
   border-radius: 10px;
   background: #1c1c1f;
-  border: 1px solid rgba(124, 92, 255, 0.35);
+  border: 1px solid rgba(62, 198, 240, 0.35);
 }
 .pe-inline-ai .pe-proposal {
-  background: rgba(124, 92, 255, 0.08);
+  background: rgba(62, 198, 240, 0.08);
 }
 .pe-proposal small {
   color: var(--pe-muted);
@@ -822,8 +822,8 @@
   flex-wrap: wrap;
   padding: 8px 12px;
   border-bottom: 1px solid var(--pe-line);
-  background: rgba(124, 92, 255, 0.08);
-  color: #d5ccff;
+  background: rgba(62, 198, 240, 0.08);
+  color: #cdeffb;
   font-size: 12px;
 }
 .pe-ai-bar span {
@@ -834,7 +834,7 @@
   font-size: 11.5px;
 }
 .cs-card.has-ai {
-  box-shadow: inset 3px 0 0 var(--pe-purple2);
+  box-shadow: inset 3px 0 0 var(--pe-accent);
 }
 
 /* Highlights, reels, renders */
@@ -1025,8 +1025,8 @@
   top: 5px;
   height: 28px;
   border-radius: 3px;
-  background: var(--pe-purple);
-  border: 1px solid #4a3591;
+  background: var(--pe-accent-deep);
+  border: 1px solid #1f7ab2;
   color: #fff;
 }
 .pe .cs-block b {
@@ -1038,11 +1038,11 @@
   overflow: hidden;
 }
 .pe .cs-block.live {
-  background: #3a2580;
+  background: #155a73;
 }
 .pe .cs-block.selected {
   border: 2px solid #fff;
-  background: #33206e;
+  background: #1a6d8a;
 }
 .pe .cs-block.ai::after {
   content: '';

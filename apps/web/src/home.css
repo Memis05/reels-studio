@@ -577,7 +577,6 @@ body {
   flex: none;
 }
 .pill-select select {
-  appearance: none;
   height: 34px;
   padding: 0 32px 0 14px;
   font-size: 13px;
@@ -587,6 +586,9 @@ body {
   border: 1px solid var(--hairline-strong);
   border-radius: 999px;
   cursor: pointer;
+}
+.pill-select select::picker-icon {
+  display: none;
 }
 .pill-select svg {
   position: absolute;
@@ -1532,7 +1534,7 @@ body {
   justify-content: flex-end;
 }
 .set-value .set-actions .primary {
-  background: #8b5cf6;
+  background: #3ec6f0;
   border-color: transparent;
   color: #fff;
 }
