@@ -79,3 +79,7 @@
 
 - [Mjerenja kvaliteta i memorije](qa/REELS_QUALITY.md). Testna slika sa slojevima i dva dodatna snimka u profilu Visoki, na istom području bez grafike SSIM 0,934122 → 0,989384. Vrh radnika 822,6 → 432,8 MiB. Veličina 4,66 → 37,95 MB na sintetičkom šumu. Instalirani Python i FFmpeg u output/quality-installed.log. CPU x264, bez tvrdnje o ubrzanju izvoza preko GPU.
 - 47 API testova prošlo uz 2 preskočena mrežna testa i upozorenje Starlette za testni klijent. Produkcijski frontend, web editor i testovi nadogradnji prošli. Instalacija 0.1.11 pa nadogradnja 0.1.12 vratile 0. Potvrđena ranija datoteka i njenih 120593 B u testnom projektu. Poređenje svih 7030 datoteka sa win-unpacked prošlo. U toku je preostali QA instalirane aplikacije.
+
+### Windows 0.1.15 · instalacija i slika
+
+- Nadogradnja sa 0.1.12 završila kodom 0. output/0115-retained.log i output/0115-files.log potvrđuju raniji projekat i originalni sadržaj te 7030 datoteka u instalaciji. SHA-256 0316538c0906976925160ff327940e7b20ba9b7fe600de96a1924c933c2b816a. API 48 prošlo, 2 vanjska testa preskočena. Produkcijski build, web i instalirani windows-smoke prošli. CPU x264, AMF i D3D11VA provjereni odvojeno. Sva tri statusa prikaza enabled. Poređenje iz output/0115-visual.log identično RGB sa 0.1.11 i 0.1.12 na 9 veličina. Šumoviti spojeni Visoki SSIM 0,989384, 432,7 MiB. Bez dodatnog šuma 0,999887, 428,9 MiB. Vidi output/quality-0115.log i output/quality-0115-clean.log. Preostale instalacijske grupe i konačni inventar u toku.

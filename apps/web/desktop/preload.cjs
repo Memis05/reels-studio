@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('studioDesktop', {
+  graphics: () => ipcRenderer.invoke('graphics'),
   folder: () => ipcRenderer.invoke('folder'),
   updates: (action) => ipcRenderer.invoke('updates', action),
   subscribe(listener) {

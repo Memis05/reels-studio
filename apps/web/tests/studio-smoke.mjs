@@ -65,10 +65,26 @@ try {
   const launchTime = performance.now()
   if(process.env.DESKTOP)stopServer(server)
   const desktop=process.env.DESKTOP?await launch(repo,scratch,env):null
-  browser = desktop?.app??await chromium.launch({ executablePath: binary, headless: true })
+  browser = desktop?.app??await chromium.launch({ executablePath: binary, headless: !process.env.WEB_NATIVE_UI,
+    args: process.env.WEB_NATIVE_UI ? ['--force-color-profile=srgb'] : [] })
   const page = desktop?.page??await browser.newPage({ viewport: { width: 1600, height: 1000 } })
   if(desktop)await page.setViewportSize({width:1600,height:1000})
   const errors = desktop?.errors??[]
+  const capturePanel = async name => {
+    if(process.env.COMPARE_PANELS){
+      await page.evaluate(()=>document.fonts.ready)
+      await page.waitForTimeout(500)
+      const boxes=await page.evaluate(()=>Array.from(document.querySelectorAll(
+        'button,input,textarea,select,[role="button"],[role="slider"],video,canvas'
+      )).filter(el=>el.checkVisibility()).map(el=>{
+        const {x,y,width,height}=el.getBoundingClientRect()
+        return [el.tagName,el.getAttribute('aria-label'),x,y,width,height]
+      }))
+      const {writeFileSync}=await import('node:fs')
+      writeFileSync(join(shots,name+'.json'),JSON.stringify(boxes))
+    }
+    await page.screenshot({path:join(shots,name+'.png')})
+  }
   const project=async()=>desktop?await page.evaluate(async id=>(await fetch('/api/projects/'+id)).json(),p.id):await (await fetch(address + '/api/projects/' + p.id)).json()
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('response', (r) => r.status() >= 400 && console.log('HTTP', r.status(), r.url()))
@@ -118,6 +134,9 @@ try {
     await page.keyboard.up('Control')
     await expect(slider).toHaveValue(String(zoom+1))
     expect(await page.evaluate(()=>window.devicePixelRatio)).toBe(ratio)
+    // The zoom commit schedules recentering on the fixed playhead.
+    // Wait for the new layout and its effect before testing manual scroll.
+    await scroll.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))
     await scroll.evaluate(el=>{el.scrollLeft=90})
     await expect.poll(()=>scroll.evaluate(el=>el.scrollLeft)).toBe(90)
     await scroll.evaluate(el=>{el.scrollLeft=0})
@@ -279,7 +298,7 @@ try {
     await expect(blocks).toHaveCount(2)
     console.log('PASS redo search zoom delete')
   }
-  await page.screenshot({ path: join(shots, 'studio-captions.png') })
+  await capturePanel('studio-captions')
   if(process.env.MEASURE) await (await import('./measure.mjs')).sample(page,shots)
 
   // Style: apply a preset and switch to 9:16.
@@ -383,7 +402,7 @@ try {
     console.log('PASS background modes')
   }
   await expect(page.locator('.pe-save.saved')).toBeVisible({ timeout: 10000 })
-  await page.screenshot({ path: join(shots, 'studio-style.png') })
+  await capturePanel('studio-style')
 
   // Render the final MP4 with captions.
   await page.getByRole('button', { name: 'Download', exact: true }).click()
@@ -401,7 +420,7 @@ try {
   verifyOutput(env.REELS_STORAGE,p.id)
   if (exp.meta.width !== 1080 || exp.meta.height !== 1920 || Math.abs(exp.meta.duration - 8) > 0.2)
     throw Error('Unexpected export ' + JSON.stringify(exp.meta))
-  await page.screenshot({ path: join(shots, 'studio-export.png') })
+  await capturePanel('studio-export')
   if(desktop && process.env.STYLE_CONTROLS){
     const media=page.locator('.cs-export video')
     await media.evaluate(v=>v.play())

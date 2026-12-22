@@ -365,6 +365,24 @@ function Models({ report }: { report: (s: string) => void }) {
 }
 
 function SystemInfo() {
+  const gpu = useQuery({
+    queryKey: ['gpu-diagnostics'],
+    queryFn: async () => {
+      const [hw, display] = await Promise.all([
+        api<{ adapters: string[]; encoders: Record<string, boolean>; cuda: number | null }>('/system/gpu'),
+        desktop?.graphics(),
+      ])
+      return { ...hw, display }
+    },
+    staleTime: Infinity,
+  })
+  const hw = gpu.data
+  const gpuHint = hw ? [
+    'Izvoz H.264: CPU (x264)',
+    'Faster Whisper CUDA: ' + (hw.cuda == null ? 'nepoznato' : hw.cuda ? hw.cuda + ' GPU' : 'nije dostupna'),
+    ...Object.entries(hw.encoders).map(([name, ok]) => name + (ok ? ' provjeren' : ' nije dostupan')),
+    ...(hw.display ? ['Prikaz: ' + hw.display.compositing, 'Video: ' + hw.display.decoding, 'Canvas: ' + hw.display.canvas] : []),
+  ].join(' · ') : gpu.error ? 'Provjera GPU nije uspjela.' : 'Provjera GPU…'
   const q = useQuery({ queryKey: ['system'], queryFn: () => api('/system') }),
     s = q.data
   if (!s) return <p>{String(q.error || 'Provjera hardvera…')}</p>
@@ -374,7 +392,7 @@ function SystemInfo() {
       <Row label="Arhitektura">{s.arch}</Row>
       <Row label="Slobodan disk">{(s.disk/2**30).toFixed(1)} GiB</Row>
       <Row label="Slobodan RAM">{(s.ram / 2 ** 30).toFixed(1)} GB</Row>
-      <Row label="GPU">{s.gpu || 'NVIDIA GPU nije detektovan'}</Row>
+      <Row label="GPU" hint={gpuHint}>{hw?.adapters.join(', ') || s.gpu || (hw ? 'Nema podataka o adapteru' : '…')}</Row>
       <Row label="FFmpeg">{s.ffmpeg || 'Nedostaje'}</Row>
       <Row label="FFprobe">{s.ffprobe || 'Nedostaje'}</Row>
       <Row label="WhisperX poravnanje">

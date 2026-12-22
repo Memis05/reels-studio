@@ -7,6 +7,7 @@ export type UpdateState = {
 declare global {
   interface Window {
     studioDesktop?: {
+      graphics(): Promise<{ compositing: string; decoding: string; canvas: string }>
       folder(): Promise<string>
       updates(
         action: 'status' | 'check' | 'toggle' | 'manual' | 'cancel',

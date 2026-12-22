@@ -423,6 +423,14 @@ async function start() {
     return prefs.folder || app.getPath('downloads')
   })
   bind('updates', update)
+  bind('graphics', () => {
+    const status = app.getGPUFeatureStatus()
+    return {
+      compositing: status.gpu_compositing || 'unknown',
+      decoding: status.video_decode || 'unknown',
+      canvas: status['2d_canvas'] || status.canvas || 'unknown',
+    }
+  })
   bind('recover',async()=>{
     await pendingDraft
     try{

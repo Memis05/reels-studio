@@ -120,6 +120,47 @@ def profile_info(profile):
     )
 
 
+def windows_adapters():
+    if os.name != "nt":
+        return []
+    import win32api
+    names = []
+    for index in range(32):
+        try:
+            adapter = win32api.EnumDisplayDevices(None, index)
+        except win32api.error:
+            break
+        if adapter.DeviceID.startswith("PCI") and adapter.DeviceString not in names:
+            names.append(adapter.DeviceString)
+    return names
+
+
+@router.get("/api/system/gpu")
+@lru_cache(maxsize=1)
+def gpu_diagnostics():
+    # Run only on the system settings page. Encoder listings alone say
+    # nothing about driver support. Exercise real frames without media files.
+    adapters = windows_adapters()
+    detected = " ".join(adapters).lower()
+    checks = {}
+    for vendor, encoder in (("amd", "h264_amf"), ("nvidia", "h264_nvenc"), ("intel", "h264_qsv")):
+        if vendor not in detected:
+            continue
+        try:
+            media.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i",
+                       "testsrc2=s=640x360:r=25", "-frames:v", "4", "-an",
+                       "-c:v", encoder, "-f", "null", "-"], 15)
+            checks[encoder] = True
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            checks[encoder] = False
+    try:
+        cuda = int(media.run([interpreter("faster"), "-c",
+            "import ctranslate2;print(ctranslate2.get_cuda_device_count())"], 15).strip())
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        cuda = None
+    return dict(adapters=adapters, encoders=checks, cuda=cuda)
+
+
 @router.get("/api/system")
 def system():
     gpu = None

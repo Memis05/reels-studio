@@ -168,7 +168,7 @@ export const checks = [
     'formats',
     'PASS injected decoder',
     'Injected video error triggered compatible stream and playback',
-    'player-9605ece070-1',
+    'player-42d4647b33-1',
   ],
   [
     'style',

@@ -240,6 +240,49 @@ print(round(sum(q.memory_info().rss for q in [p,*p.children(recursive=True)])/2*
     readFileSync(join(dir, (await detail()).media.file)).equals(original),
   ).toBe(true)
   console.log('PASS both originals preserved')
+  if (process.env.MEMORY_PROBE) {
+    // Separately from the natural RSS measurement, compare reachable state
+    // after collection across repeated opens of an unchanged project.
+    page.on('requestfailed', req=>{
+      if(req.failure()?.errorText!=='net::ERR_ABORTED')
+        console.log('Request failure', new URL(req.url()).pathname, req.failure()?.errorText)
+    })
+    const cdp = await page.context().newCDPSession(page)
+    for (let turn=0;turn<=30;turn++){
+      if(turn){
+        await page.getByRole('list',{name:'Svi projekti'}).getByText(title).click()
+        await page.locator('.pe').waitFor()
+        await expect.poll(()=>page.locator('.pe video').first().evaluate(v=>v.readyState)).toBeGreaterThan(1)
+        if(process.env.TEST_RELEASE_MEDIA){
+          await page.locator('.pe video').evaluateAll(players=>players.forEach(player=>{
+            player.pause()
+            player.removeAttribute('src')
+            player.load()
+          }))
+        }
+        await btn('Nazad na projekte').click()
+        await expect(btn('Kreiraj projekat')).toBeVisible()
+      }
+      if(turn%5===0){
+        await page.waitForTimeout(800)
+        await cdp.send('HeapProfiler.collectGarbage')
+        const {usedSize}=await cdp.send('Runtime.getHeapUsage')
+        const dom=await cdp.send('Memory.getDOMCounters')
+        const memory=await app.evaluate(({app})=>app.getAppMetrics().map(p=>[p.type,Math.round(p.memory.workingSetSize/1024)]))
+        console.log('MEMORY', JSON.stringify({turn,usedSize,dom,memory}))
+        expect(await page.locator('.pe video').count()).toBe(0)
+      }
+    }
+    await page.waitForTimeout(30000)
+    await cdp.send('HeapProfiler.collectGarbage')
+    console.log('After 30s idle',JSON.stringify({
+      heap:await cdp.send('Runtime.getHeapUsage'),
+      dom:await cdp.send('Memory.getDOMCounters'),
+      memory:await app.evaluate(({app})=>app.getAppMetrics().map(p=>[p.type,Math.round(p.memory.workingSetSize/1024)]))
+    }))
+    await cdp.detach()
+    console.log('PASS 30 project reopens')
+  }
   const tracked = JSON.parse(
     run(python, [
       '-c',

@@ -110,7 +110,19 @@ try {
   await expect(page.locator('aside.sb')).toHaveCount(0)
   await btn('Nazad na projekte').click()
   await btn('Postavke').click()
+  const diagnostic = page.waitForResponse(r=>r.url().endsWith('/api/system/gpu'),{timeout:65000})
   await btn('Sistem').click()
+  const hw = await (await diagnostic).json()
+  await expect(page.getByText(/Izvoz H.264: CPU/)).toBeVisible()
+  for (const name of hw.adapters) await expect(page.getByText(name,{exact:false}).first()).toBeVisible()
+  if(desktop){
+    const display=await desktop.app.evaluate(({app})=>app.getGPUFeatureStatus())
+    const bridge=await page.evaluate(()=>window.studioDesktop.graphics())
+    console.log('Chromium GPU features',JSON.stringify(display))
+    expect(bridge).toEqual({compositing:display.gpu_compositing || 'unknown',
+      decoding:display.video_decode || 'unknown', canvas:display['2d_canvas'] || display.canvas || 'unknown'})
+    console.log('GPU',JSON.stringify({hw,bridge}))
+  }
   await expect(page.getByRole('heading', { name: 'Sistem' })).toBeVisible()
   await btn('Nazad na početnu').first().click()
   await page.getByRole('button', { name: /^Provjera montaže/ }).first().click()
@@ -535,6 +547,19 @@ with db.tx(True) as c:
     await expect(position).toHaveValue(original)
     console.log('PASS reel metadata start and cancelled pointer')
   }
+  const idle = await label('Interaktivni video preview').evaluate(async canvas => {
+    const ctx = canvas.getContext('2d')
+    const draw = ctx.drawImage
+    let draws = 0
+    ctx.drawImage = function(...args){ draws++; return draw.apply(this,args) }
+    await new Promise(resolve=>setTimeout(resolve,350))
+    draws = 0
+    await new Promise(resolve=>setTimeout(resolve,800))
+    ctx.drawImage = draw
+    return draws
+  })
+  console.log('Idle video draws over 800ms',idle)
+  expect(idle).toBe(0)
   const pan = async (dx) => {
     await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height * 0.3)
     await page.mouse.down()
@@ -737,6 +762,7 @@ with db.tx(True) as c:
       else execFileSync('ffmpeg',['-v','error','-xerror','-i',target,'-f','null','-'])
     }
     const quality=page.locator('.pe-panel select').first()
+    await expect(quality).toHaveValue('high')
     for(const value of ['preview','high','standard']){
       await quality.selectOption(value,{timeout:5000})
       await expect(quality).toHaveValue(value)
@@ -905,7 +931,9 @@ with db.tx(True) as c:
     await label('Do (s)').fill('2')
     await btn('Napravi reels od raspona').click()
     await expect(label('Kraj reelsa (s)')).toHaveValue('2')
+    const exportRequest = page.waitForRequest(r=>r.url().endsWith('/render') && r.method()==='POST')
     await btn('Generiši reels').click()
+    expect((await exportRequest).postDataJSON().quality).toBe('high')
     await expect(page.locator('.pe-reels li')).toHaveCount(2)
     await expect(page.locator('.pe-render')).toHaveCount(3,{timeout:90000})
     await btn('Generiši sve (2)').click()

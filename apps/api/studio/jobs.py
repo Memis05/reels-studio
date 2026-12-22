@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import subprocess
 import sys
 import threading
@@ -107,24 +108,36 @@ def dispatch():
 
 
 def clean_job(jid):
-    try:
-        workdir.cleanup(jid)
-        with db.tx() as conn:
-            row = conn.execute(
-                "SELECT project,kind,status FROM jobs WHERE id=?", (jid,)
-            ).fetchone()
-        if row and row["project"] and row["status"] in {"error", "cancelled"}:
-            base = db.folder(row["project"])
-            if row["kind"] in {"preview", "render"}:
-                for ext in ("mp4", "srt"):
-                    (base / "exports" / (db.key(jid) + "." + ext)).unlink(
-                        missing_ok=True
-                    )
-            if row["kind"] == "proxy":
-                (base / (db.key(jid) + ".mp4")).unlink(missing_ok=True)
-    except OSError:
-        # Windows can briefly retain a handle after terminating a decoder. Retry on next startup.
-        pass
+    # Windows may retain the decoder's file handles briefly after termination.
+    # Retry the idempotent cleanup before falling back to next startup.
+    for delay in (0, 0.05, 0.15, 0.35, 0.75, 1.5):
+        if delay:
+            time.sleep(delay)
+        try:
+            _remove_job_files(jid)
+            return
+        except OSError as exc:
+            if delay == 1.5:
+                logging.getLogger(__name__).warning(
+                    "Temporary files for job %s could not be removed (%s)", jid, exc.errno
+                )
+
+
+def _remove_job_files(jid):
+    workdir.cleanup(jid)
+    with db.tx() as conn:
+        row = conn.execute(
+            "SELECT project,kind,status FROM jobs WHERE id=?", (jid,)
+        ).fetchone()
+    if row and row["project"] and row["status"] in {"error", "cancelled"}:
+        base = db.folder(row["project"])
+        if row["kind"] in {"preview", "render"}:
+            for ext in ("mp4", "srt"):
+                (base / "exports" / (db.key(jid) + "." + ext)).unlink(
+                    missing_ok=True
+                )
+        if row["kind"] == "proxy":
+            (base / (db.key(jid) + ".mp4")).unlink(missing_ok=True)
 
 
 def start():

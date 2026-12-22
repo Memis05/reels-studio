@@ -126,3 +126,21 @@ def test_export_failure_cleanup_and_retry(client, project, movie, monkeypatch, f
     assert len(client.get(project).json()["export"]) == 1
     assert media.probe(exports / (retry + ".mp4"))["video"] == "h264"
     assert original.read_bytes() == movie.read_bytes()
+
+
+def test_cleanup_retries_temporary_decoder_lock(client, monkeypatch):
+    from studio import workdir
+    jid = db.uid()
+    folder = workdir.prepare(jid)
+    (folder / "partial.mp4").write_bytes(b"partial")
+    cleanup = workdir.cleanup
+    calls = []
+    def locked(key):
+        calls.append(key)
+        if len(calls) < 3:
+            raise PermissionError("decoder still closing")
+        cleanup(key)
+    monkeypatch.setattr(workdir, "cleanup", locked)
+    jobs.clean_job(jid)
+    assert calls == [jid] * 3
+    assert not folder.exists()
