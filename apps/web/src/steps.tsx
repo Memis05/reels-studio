@@ -638,8 +638,7 @@ function VersionList({ p, report }: { p: any; report: Report }) {
     .sort((a: Dict, b: Dict) => (a.created ?? 0) - (b.created ?? 0))
   if (!versions.length) return null
   return (
-    <details className="pe-more">
-      <summary>Verzije transkripta · {versions.length}</summary>
+    <Disclosure title={'Verzije transkripta · ' + versions.length}>
       <ul className="pe-versions">
         {versions.map((v, i) => {
           const active = edited?.version === v.id
@@ -666,7 +665,7 @@ function VersionList({ p, report }: { p: any; report: Report }) {
           )
         })}
       </ul>
-    </details>
+    </Disclosure>
   )
 }
 
