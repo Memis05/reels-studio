@@ -35,3 +35,7 @@ Brisanje više ne vraća grešku 500 kada Windows privremeno drži neki fajl pro
 ## Ikonica aplikacije
 
 Aplikacija koristi vlastitu ikonicu umjesto Electronove. Windows instaler, deinstaler, .exe i prozor koriste `icon.ico`, a macOS paket koristi `icon.icns`. Fajlovi su u `apps/web/desktop/icons`. Pri pokretanju iz izvornog koda prozor dobija istu ikonicu, a na macOS-u i Dock. Prošlo je 55 Windows API testa, a dva mrežna testa su preskočena. Produkcijski build i Windows smoke test su prošli. Instaler nije ponovo izrađen u ovoj provjeri.
+
+## Učitavanje u postavkama i sidebar
+
+Vrijednosti koje se još učitavaju u postavkama prikazuju ikonicu koja se okreće umjesto tri tačke. To važi za lokalnu pohranu u profilu, Codex CLI i ChatGPT nalog, GPU, video enkoder te stranice Modeli i Sistem. Dostupni AI modeli dok se učitavaju prikazuju skeleton kartice. Opisi za GPU i video enkoder su uži, pa dropdown i vrijednost imaju više mjesta. Bedž "Lokalni studio" s ikonicom korisnika je uklonjen iz dna sidebara, a na njegovo mjesto je premještena stavka Postavke. Prošlo je 55 Windows API testa, a dva mrežna testa su preskočena. Produkcijski build, Windows smoke test i library smoke test (`DESKTOP=dev`) su prošli.

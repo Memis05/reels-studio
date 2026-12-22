@@ -1,3 +1,4 @@
+import { Spinner } from './components/ui/spinner'
 import React from 'react'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
@@ -56,7 +57,8 @@ export function EncoderSelect() {
   const amf = gpu.data?.encoders.h264_amf
   const unavailable = gpu.isError || (gpu.data && !amf)
   return (
-    <div>
+    <div className="encoder-select">
+      {((!selected.data && !selected.error) || save.isPending) && <Spinner label="Učitavanje enkodera" />}
       <select aria-label="Video enkoder" disabled={!selected.data || save.isPending}
         value={selected.data?.encoder_mode ?? 'auto'} onChange={e => save.mutate(e.target.value)}>
         <option value="auto">Automatski · {selected.data?.encoder === 'amf' ? 'AMD AMF' : selected.data ? 'CPU' : '…'}</option>

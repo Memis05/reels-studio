@@ -180,12 +180,6 @@ export function Sidebar(props: Props) {
           <Search /> Pretraga
           <kbd>Ctrl K</kbd>
         </button>
-        <button
-          aria-current={page === 'Postavke' ? 'page' : undefined}
-          onClick={() => go('Postavke')}
-        >
-          <Settings2 /> Postavke
-        </button>
       </nav>
       <hr />
       <div className="sb-scroll">
@@ -279,12 +273,14 @@ export function Sidebar(props: Props) {
           {sorted.filter((p) => !p.folder).map(row)}
         </ul>
       </div>
-      <div className="sb-foot">
-        <span className="sb-team">
-          <i aria-hidden="true">R</i> Lokalni studio
-        </span>
-        <span className="sb-online" title="Sve se obrađuje lokalno na ovom računaru" />
-      </div>
+      <nav className="sb-nav sb-foot" aria-label="Postavke aplikacije">
+        <button
+          aria-current={page === 'Postavke' ? 'page' : undefined}
+          onClick={() => go('Postavke')}
+        >
+          <Settings2 /> Postavke
+        </button>
+      </nav>
       </div>
     </aside>
   )

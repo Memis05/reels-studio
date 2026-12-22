@@ -7,6 +7,7 @@ import { settingsSections } from './sidebar'
 import { byEffort, effortNames, useCodexModels } from './aimodel'
 import { CircleHelp } from 'lucide-react'
 import {desktop, type UpdateState} from './desktop'
+import { Loading, Spinner } from './components/ui/spinner'
 
 function read(key: string, fallback: string) {
   try {
@@ -39,15 +40,17 @@ function Row({
   label,
   hint,
   info,
+  narrow,
   children,
 }: {
   label: string
   hint?: React.ReactNode
   info?: string
+  narrow?: boolean
   children?: React.ReactNode
 }) {
   return (
-    <div className="set-row">
+    <div className={'set-row' + (narrow ? ' set-row-narrow' : '')}>
       <div>
         <strong className="set-label">
           {label}
@@ -136,7 +139,7 @@ function Profile({ report }: { report: (s: string) => void }) {
           label="Lokalna pohrana"
           hint="Projekti, mediji i baza ostaju na ovom računaru."
         >
-          <code>{system.data?.storage ?? '…'}</code>
+          {system.data ? <code>{system.data.storage}</code> : <Spinner />}
         </Row>
       </div>
     </>
@@ -230,10 +233,17 @@ function AiAccount({ report }: { report: (s: string) => void }) {
                     {m.name}
                   </li>
                 ))
+              ) : models.isFetching ? (
+                [88, 64, 112, 76].map((w, i) => (
+                  <li
+                    key={i}
+                    className="skeleton"
+                    aria-hidden="true"
+                    style={{ '--w': w + 'px' } as React.CSSProperties}
+                  />
+                ))
               ) : (
-                <li className="muted">
-                  {models.isFetching ? 'Učitavanje…' : 'Nema dostupnih modela'}
-                </li>
+                <li className="muted">Nema dostupnih modela</li>
               )}
             </ul>
           </div>
@@ -253,24 +263,34 @@ function AiAccount({ report }: { report: (s: string) => void }) {
       </div>
       <div className="set-group">
         <Row label="Codex CLI">
-          <span className={'set-pill' + (s?.installed ? ' ok' : '')}>
-            {s ? (s.installed ? 'Instaliran' : 'Nije instaliran') : '…'}
-          </span>
+          {s ? (
+            <span className={'set-pill' + (s.installed ? ' ok' : '')}>
+              {s.installed ? 'Instaliran' : 'Nije instaliran'}
+            </span>
+          ) : (
+            <Spinner label="Provjera Codex CLI-ja" />
+          )}
         </Row>
         <Row
           label="ChatGPT nalog"
           hint={
             pending
               ? 'Završite prijavu u otvorenom prozoru browsera.'
-              : s?.logged_in
+              : !s
+                ? undefined
+                : s.logged_in
                 ? 'Prijavljeni ste.'
                 : 'Niste prijavljeni.'
           }
         >
           <div className="set-actions">
-            <span className={'set-pill' + (s?.logged_in ? ' ok' : '')}>
-              {s ? (s.logged_in ? 'Prijavljeni' : 'Odjavljeni') : '…'}
-            </span>
+            {s ? (
+              <span className={'set-pill' + (s.logged_in ? ' ok' : '')}>
+                {s.logged_in ? 'Prijavljeni' : 'Odjavljeni'}
+              </span>
+            ) : (
+              <Spinner label="Provjera prijave" />
+            )}
             {pending && loginState.data?.url && (
               <a className="button" href={loginState.data.url} target="_blank" rel="noreferrer">
                 Otvori prijavu
@@ -317,7 +337,7 @@ function Models({ report }: { report: (s: string) => void }) {
   const q = useQuery({ queryKey: ['system'], queryFn: () => api('/system') }),
     act = useAction(report),
     s = q.data
-  if (!s) return <p>{String(q.error || 'Provjera modela…')}</p>
+  if (!s) return q.error ? <p>{String(q.error)}</p> : <Loading>Provjera modela…</Loading>
   return (
     <div className="set-group">
       {s.profiles.map((m: any) => (
@@ -377,15 +397,15 @@ function SystemInfo() {
   ].join(' · ') : gpu.error ? 'Provjera GPU nije uspjela.' : 'Provjera GPU…'
   const q = useQuery({ queryKey: ['system'], queryFn: () => api('/system') }),
     s = q.data
-  if (!s) return <p>{String(q.error || 'Provjera hardvera…')}</p>
+  if (!s) return q.error ? <p>{String(q.error)}</p> : <Loading>Provjera hardvera…</Loading>
   return (
     <div className="set-group">
       <Row label="Procesor">{s.cpu}</Row>
       <Row label="Arhitektura">{s.arch}</Row>
       <Row label="Slobodan disk">{(s.disk/2**30).toFixed(1)} GiB</Row>
       <Row label="Slobodan RAM">{(s.ram / 2 ** 30).toFixed(1)} GB</Row>
-      <Row label="GPU" hint={gpuHint}>{hw?.adapters.join(', ') || s.gpu || (hw ? 'Nema podataka o adapteru' : '…')}</Row>
-      <Row label="Video enkoder" hint="Automatski koristi AMD AMF s profilom Optimizovano ako probno kodiranje uspije. Inače koristi CPU.">
+      <Row label="GPU" narrow hint={gpuHint}>{hw?.adapters.join(', ') || s.gpu || (hw ? 'Nema podataka o adapteru' : <Spinner label="Provjera GPU-a" />)}</Row>
+      <Row label="Video enkoder" narrow hint="Automatski koristi AMD AMF s profilom Optimizovano ako probno kodiranje uspije. Inače koristi CPU.">
         <EncoderSelect />
       </Row>
       <Row label="FFmpeg">{s.ffmpeg || 'Nedostaje'}</Row>
