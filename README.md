@@ -8,7 +8,7 @@ Početni izbor **Automatski** provjerava AMD AMF na probnim kadrovima. Ako provj
 
 U **Postavke → Sistem → Video enkoder** ili u završnom koraku generisanja reelsa možete izabrati Automatski, CPU ili GPU. Ranije spremljen izbor ostaje na snazi nakon nadogradnje. Za maksimalni kvalitet pri izvozu odaberite **Visoki**. Direktno dugme **Generiši reels** koristi zadani profil. Veličina zavisi od snimka. [Poređenje na RX 5700 XT](docs/qa/AMD_AMF.md).
 
-Generiši reels i završni korak za grupni izvoz sada podrazumijevaju Visoki kvalitet. Za manji MP4 u završnom koraku izaberite Standardni. [Kvalitet snimka i veličina fajla](docs/qa/REELS_QUALITY.md). U Postavke → Sistem možete vidjeti provjeru GPU-a i podatke o tome šta se koristi za izvoz i transkripciju.
+Za CPU je početni kvalitet pri generisanju reelsa Visoki. [Kvalitet snimka i veličina fajla](docs/qa/REELS_QUALITY.md). U Postavke → Sistem možete vidjeti provjeru GPU-a i podatke o tome šta se koristi za izvoz i transkripciju.
 
 
 Na Windowsu x64 pokrenite nepotpisani `output/distribution/Reels-Studio-AI-0.1.18-win-x64.exe` iz provjerenog lokalnog builda. Izaberite folder i otvorite Reels Studio AI iz Start menija. Ne zaobilazite sistemska upozorenja. Za macOS još nema provjerenog instalera.

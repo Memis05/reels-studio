@@ -30,7 +30,7 @@ Na Windowsu 11 26H2 konačni pytest paket završio je sa **26 prolaza, 0 preskak
 
 U zasebnom mjerenju istog paketa Faster-Whisper Medium na CPU-u obradio je govorni uzorak za 9,7 s uz procijenjeni vršni RSS od 1.510,5 MiB za stablo procesa. SRT iz ove provjere sadrži dva segmenta od 0,000 do 6,640 s. Posebni test pune montaže koristio je tri izgovorene rečenice, uredio njihov SRT u odobreni bosanski prijevod i renderovao stvarni prijedlog iz Codexa. FFprobe je očitao H.264, yuv420p, AAC, 1080×1920 i 7,000 s. Ova dva testna uzorka služe različitim provjerama.
 
-Lokalni izlazi ovog izvršenja nalaze se u `output/verification`. U direktoriju su finalni `testni-reels.mp4` (1.944.128 bajtova), prevedeni `testni-reels.srt`, originalni transkript `whisper-medium.srt` i zapis regresije `pytest-windows.txt`. SHA-256 sačuvanog videa je `4e77aa4f13c405c9a30339bf3ad33a5811c0e315481ebfea8a8ea8ba474620dd`. Naslov prijedloga može se razlikovati između stvarnih Codex poziva.
+Testni video i titlovi iz tog pokretanja uklonjeni su pri čišćenju. Za novi dokaz ponovite test u zasebnoj testnoj biblioteci.
 
 ## Stvarni AI testovi
 

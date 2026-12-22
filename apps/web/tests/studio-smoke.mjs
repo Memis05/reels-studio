@@ -466,8 +466,19 @@ try {
   if (errors.length) throw Error(errors.join('\n'))
   console.log('PASS caption studio: list, karaoke preview, word edit autosave, split/undo, preset, 9:16 MP4 render')
 } finally {
-  await browser?.close()
-  if(!process.env.DESKTOP)stopServer(server)
-  await new Promise((r) => setTimeout(r, 800))
-  if (!process.env.STUDIO_SHOTS) rmSync(scratch, { recursive: true, force: true })
+  try {
+    await browser?.close()
+  } finally {
+    stopServer(server)
+    // STUDIO_SHOTS points outside scratch. Only the screenshots should survive.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        rmSync(scratch, { recursive: true, force: true })
+        break
+      } catch (error) {
+        if (attempt >= 40 || !['EPERM', 'EBUSY', 'ENOTEMPTY'].includes(error.code)) throw error
+        await new Promise(resolve => setTimeout(resolve, 250))
+      }
+    }
+  }
 }
