@@ -27,3 +27,7 @@ Na Windowsu je prošlo 54 API testa. Dva testa koja šalju tekst vanjskom servis
 ## Vodič za prvi reel
 
 [README](../README.md) prikazuje editor na primjeru s generisanim pejzažom. Provjereno je 28 lokalnih referenci u README-u i vodičima za instalaciju i montažu. Produkcijski build je prošao, kao i 54 Windows API testa. Dva mrežna testa su preskočena.
+
+## Brisanje projekta
+
+Brisanje više ne vraća grešku 500 kada Windows privremeno drži neki fajl projekta otvorenim. Projekat se odmah uklanja iz baze, a folder se briše s ponovnim pokušajima, i kada sadrži fajlove samo za čitanje. Ako fajl ostane zaključan, brisanje se nastavlja u pozadini. Pri pokretanju aplikacija uklanja foldere projekata koji više ne postoje u bazi. Prošlo je 55 Windows API testa, uključujući test sa zaključanim fajlom. Dva mrežna testa su preskočena. Produkcijski build je prošao.

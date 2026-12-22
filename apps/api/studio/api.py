@@ -1,7 +1,10 @@
 import asyncio
 import hashlib
 import json
+import os
 import shutil
+import stat
+import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -147,9 +150,50 @@ def delete(pid: str):
         ).fetchone():
             raise HTTPException(409, "Prvo prekinite aktivne poslove.")
         conn.execute("DELETE FROM projects WHERE id=?", (pid,))
-    if db.folder(pid).exists():
-        shutil.rmtree(db.folder(pid))
+    folder = db.folder(pid)
+    if not remove_folder(folder, attempts=8):
+        # Windows keeps a file that is still streamed or scanned locked for a moment.
+        # The project is already gone, so finish removing its files in the background.
+        threading.Thread(
+            target=remove_folder, args=(folder, 120, 1.0), daemon=True
+        ).start()
     return {"deleted": True}
+
+
+def _writable(func, path, _):
+    os.chmod(path, stat.S_IWRITE)
+    func(path)
+
+
+def remove_folder(folder, attempts=1, pause=0.25):
+    for attempt in range(attempts):
+        if not folder.exists():
+            return True
+        try:
+            shutil.rmtree(folder, onerror=_writable)
+        except OSError:
+            if attempt + 1 < attempts:
+                time.sleep(pause)
+    return not folder.exists()
+
+
+def purge_orphans():
+    """Removes project folders whose project no longer exists, e.g. after an interrupted delete."""
+    base = db.ROOT / "projects"
+    if not base.is_dir():
+        return
+    with db.tx() as conn:
+        known = {row[0] for row in conn.execute("SELECT id FROM projects")}
+    for folder in base.iterdir():
+        try:
+            pid = db.key(folder.name)
+        except ValueError:
+            continue
+        if pid == folder.name and pid not in known and folder.is_dir() and not folder.is_symlink():
+            remove_folder(folder)
+
+
+app.state.startup_tasks.append(purge_orphans)
 
 
 @app.put("/api/projects/{pid}/media")

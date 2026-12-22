@@ -63,3 +63,41 @@ def test_access(client):
         ).status_code
         == 403
     )
+
+
+def test_delete_with_locked_file(client):
+    import os
+    import time
+    from studio import db
+    from studio.api import purge_orphans
+
+    pid = client.post("/api/projects", json={"name": "Zaključan"}).json()["id"]
+    folder = db.folder(pid)
+    (folder / "exports").mkdir(parents=True)
+    (folder / "exports" / "reel.srt").write_text("1", "utf-8")
+    readonly = folder / "frame.jpg"
+    readonly.write_bytes(b"x")
+    os.chmod(readonly, 0o444)
+    held = (folder / "exports" / "reel.srt").open("rb")
+    try:
+        r = client.delete("/api/projects/" + pid)
+        assert r.status_code == 200, r.text
+        assert client.get("/api/projects/" + pid).status_code == 404
+    finally:
+        held.close()
+    for _ in range(50):
+        if not folder.exists():
+            break
+        time.sleep(0.1)
+    assert not folder.exists()
+
+    orphan = db.folder(db.uid())
+    (orphan / "subtitles").mkdir(parents=True)
+    (orphan / "subtitles" / "captions.srt").write_text("1", "utf-8")
+    kept = client.post("/api/projects", json={"name": "Ostaje"}).json()["id"]
+    db.folder(kept).mkdir(parents=True, exist_ok=True)
+    other = db.ROOT / "projects" / "not-a-project"
+    other.mkdir()
+    purge_orphans()
+    assert not orphan.exists() and db.folder(kept).exists() and other.exists()
+    client.delete("/api/projects/" + kept)

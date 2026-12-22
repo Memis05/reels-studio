@@ -5,6 +5,7 @@ Svaki red navodi gdje se funkcija provjerava. Rezultati zavise od lokalnog okru≈
 | Funkcija | Provjera |
 |---|---|
 | Kreiranje, uvoz i ponovno otvaranje | `apps/api/tests/test_foundation.py`, `apps/api/tests/test_library.py` |
+| Brisanje projekta i njegovih fajlova | `apps/api/tests/test_foundation.py` |
 | Formati, zvuk i kompatibilne kopije | `apps/api/tests/test_formats.py`, `apps/api/tests/test_compatibility.py` |
 | Transkripcija i SRT | `apps/api/tests/test_speech.py`, `apps/web/tests/asr-desktop.mjs` |
 | AI prijedlozi i obrada titlova | `apps/api/tests/test_analysis.py`, `apps/api/tests/test_workflow_steps.py` |
