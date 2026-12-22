@@ -4,6 +4,10 @@
 
 Electron pokreće lokalni API i editor. Ugrađeni resursi i font dostupni su u `apps/api/studio/resources`. Korisnički projekti i težine modela čuvaju se zasebno. Automatski izbor enkodera provjerava AMD AMF prije upotrebe i po potrebi prelazi na CPU.
 
+## Izgled desktop aplikacije
+
+Prozor nema Windows okvir. Naslovnu traku s kontrolama za minimiziranje, maksimiziranje i zatvaranje crta aplikacija. Scrollbarovi su tanki i zaobljeni. Padajuće liste i akcenti koriste plavu boju aplikacije. Koraci 1 i 3 imaju sklopive sekcije sa strelicom. Korak 1 ima info ikonice za napredna polja. Titl se u koraku 2 otvara animacijom. Galerija u koraku 4 nema timeline. Na Windowsu su prošli `native.mjs`, `lifecycle.mjs` i `windows-smoke.mjs` u web i desktop režimu, kao i 54 API testa. Dva mrežna testa su preskočena.
+
 ## Pokretanje i održavanje
 
 - [Instalacija i pakovanje](installation.md) opisuju pokretanje iz izvornog koda i izradu lokalnog instalera.

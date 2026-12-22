@@ -10,7 +10,7 @@ Svaki red navodi gdje se funkcija provjerava. Rezultati zavise od lokalnog okru�
 | AI prijedlozi i obrada titlova | `apps/api/tests/test_analysis.py`, `apps/api/tests/test_workflow_steps.py` |
 | Biblioteka, kadar, slojevi i titlovi | `apps/api/tests/test_reels.py`, `apps/api/tests/test_timeline.py`, `apps/web/tests/windows-smoke.mjs` |
 | CPU, AMD AMF, red poslova i oporavak | `apps/api/tests/test_render.py`, `apps/web/tests/render-recovery.mjs` |
-| Electron i Windows dijalozi | `apps/web/tests/native.mjs`, `apps/web/tests/lifecycle.mjs` |
+| Electron, vlastita naslovna traka i Windows dijalozi | `apps/web/tests/native.mjs`, `apps/web/tests/lifecycle.mjs` |
 | Ažuriranja | `apps/web/tests/updates.mjs`, `apps/web/tests/update-controls.mjs` |
 | Licenca u Windows paketu | Nakon raspakovanog builda u PowerShellu pokrenite `git diff --no-index --exit-code -- LICENSE output/distribution/win-unpacked/resources/runtime/Reels-Studio-AI-LICENSE.txt`. Očekivani izlazni kod je 0. |
 | Vodič za prvi reel | Otvoriti [README](../README.md), provjeriti prikaz editora i pratiti korake sa [testnim SRT-om](../apps/api/tests/fixtures/editing-example.srt) i vlastitim snimkom. |
