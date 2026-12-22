@@ -1,4 +1,5 @@
 /** Panels for the five project steps shown in the right-hand off-canvas of the project editor. */
+import { EncoderSelect, useSavingEncoder } from './encoder'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -802,6 +803,7 @@ export function PublishPanel({
   const renders: Dict[] = [...p.export].filter((e: Dict) => ids.has(e.clip)).reverse()
   const running = jobs.filter((j) => j.kind === 'render' && live(j))
   const [quality, setQuality] = useState('high')
+  const savingEncoder = useSavingEncoder()
   const render = (ids: string[]) =>
     act(() => api(root(p) + '/render', 'POST', { ids, quality, confirm: true }), 'Generisanje reelsa je pokrenuto.')
   return (
@@ -815,6 +817,11 @@ export function PublishPanel({
             <option value="high">Visoki</option>
           </select>
         </label>
+        <div className="pe-field">
+          <span>Video enkoder</span>
+          <EncoderSelect />
+        </div>
+        <p className="pe-hint">Izbor važi za sve projekte. Visoki kvalitet može povećati fajl.</p>
         {!reels.length && (
           <p className="pe-hint">Još nema reelsa. Napravite ga iz highlights prijedloga u koraku 4.</p>
         )}
@@ -832,7 +839,7 @@ export function PublishPanel({
                 <button className="pe-icon" aria-label={'Uredi ' + c.title} onClick={() => openEditor(c.id)}>
                   <Pencil size={14} />
                 </button>
-                <button className="pe-primary sm" onClick={() => render([c.id])}>
+                <button className="pe-primary sm" disabled={savingEncoder} onClick={() => render([c.id])}>
                   <Film size={14} /> Generiši
                 </button>
               </li>
@@ -840,7 +847,7 @@ export function PublishPanel({
           })}
         </ul>
         {reels.length > 1 && (
-          <button className="pe-ghost" onClick={() => render(reels.map((c) => c.id))}>
+          <button className="pe-ghost" disabled={savingEncoder} onClick={() => render(reels.map((c) => c.id))}>
             Generiši sve ({reels.length})
           </button>
         )}
@@ -877,7 +884,7 @@ function Rendered({ p, e, act }: { p: any; e: Dict; act: ReturnType<typeof useAc
         <b>{e.title}</b>
         <small>
           {e.kind === 'preview' ? 'Testni preview · ' : ''}
-          {e.meta?.width}×{e.meta?.height} · {fmt(e.meta?.duration || 0)}
+          {e.meta?.width}×{e.meta?.height} · {fmt(e.meta?.duration || 0)} · {e.encoder === 'amf' ? 'AMD AMF' : 'CPU x264'}
         </small>
         <div className="pe-row">
           <a className="pe-ghost sm" href={url + '?download=true'} download>

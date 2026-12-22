@@ -19,7 +19,8 @@ router = APIRouter()
 FILE = db.ROOT / "settings.json"
 EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
 Effort = Literal["minimal", "low", "medium", "high", "xhigh", "max"]
-DEFAULTS = {"codex_model": None, "codex_effort": "high"}
+Encoder = Literal["cpu", "amf"]
+DEFAULTS = {"encoder": "cpu", "codex_model": None, "codex_effort": "high"}
 _lock = threading.Lock()
 _cache = {"at": 0.0, "models": None}
 
@@ -43,8 +44,29 @@ def get_settings():
 
 @router.put("/api/settings")
 def put_settings(body: Global):
+    return save_patch(body.model_dump())
+
+
+class EncoderChoice(BaseModel):
+    encoder: Encoder
+
+
+@router.put("/api/settings/encoder")
+def put_encoder(body: EncoderChoice):
+    if body.encoder == "amf":
+        require_amf()
+    return save_patch(body.model_dump())
+
+
+def require_amf():
+    from .speech import gpu_diagnostics
+    if not gpu_diagnostics()["encoders"].get("h264_amf"):
+        raise ValueError("AMD AMF nije dostupan. Provjerite drajver ili odaberite CPU u Postavke → Sistem.")
+
+
+def save_patch(patch):
     with _lock:
-        data = {**load(), **body.model_dump()}
+        data = {**load(), **patch}
         tmp = FILE.with_suffix(".tmp")
         tmp.write_text(db.pack(data), "utf-8")
         tmp.replace(FILE)

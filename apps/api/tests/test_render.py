@@ -167,3 +167,42 @@ def test_layer_cache_preserves_caption_gaps_and_timed_end(tmp_path, client, proj
         assert base.getbbox()[3] <= 96 < text.getbbox()[3]
     with Image.open(tmp_path / files[5]) as empty:
         assert empty.getbbox() is None
+
+
+def test_encoder_preference_and_batch_snapshot(client, project, monkeypatch, tmp_path):
+    from studio import render, settings, speech
+    monkeypatch.setattr(settings, "FILE", tmp_path / "settings.json")
+    monkeypatch.setattr(speech, "gpu_diagnostics", lambda: {"encoders": {"h264_amf": False}})
+    url = "/api/settings/encoder"
+    assert client.get("/api/settings").json()["encoder"] == "cpu"
+    assert client.put(url, json={"encoder": "custom"}).status_code == 422
+    assert client.put(url, json={"encoder": "amf"}).status_code == 400
+    assert settings.load()["encoder"] == "cpu"
+    monkeypatch.setattr(speech, "gpu_diagnostics", lambda: {"encoders": {"h264_amf": True}})
+    assert client.put(url, json={"encoder": "amf"}).is_success
+    client.put("/api/settings", json={"codex_effort": "medium"}).raise_for_status()
+    assert settings.load()["encoder"] == "amf"
+    captured = []
+    def capture(conn, pid, kind, args):
+        captured.append(args)
+        return db.uid()
+    monkeypatch.setattr(render, "enqueue", capture)
+    ids = [client.post(project + "/clips", json={"end": 1}).json()["id"] for _ in range(2)]
+    body = {"ids": ids, "confirm": True, "quality": "high"}
+    client.post(project + "/render", json=body).raise_for_status()
+    monkeypatch.setattr(speech, "gpu_diagnostics", lambda: {"encoders": {}})
+    assert client.post(project + "/render", json=body).status_code == 400
+    assert client.put(url, json={"encoder": "cpu"}).is_success
+    assert settings.load()["codex_effort"] == "medium"
+    client.post(project + "/render", json=body).raise_for_status()
+    assert [job["encoder"] for job in captured] == ["amf", "amf", "cpu", "cpu"]
+
+
+def test_amf_encoder_profiles():
+    from studio.render import video_options
+    for profile, qp in (("high", 12), ("standard", 16), ("preview", 22)):
+        opts = video_options("amf", profile)
+        assert "h264_amf" in opts and "-crf" not in opts and "libx264" not in opts
+        assert opts[opts.index("-pix_fmt")+1] == "nv12"
+        assert int(opts[opts.index("-qp_p")+1]) == qp
+        assert int(opts[opts.index("-qp_i")+1]) == qp-2

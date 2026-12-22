@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import APIRouter
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from . import db, media, graphics, subtitles
+from . import db, media, graphics, subtitles, settings
 from .editor import Clip, check, bumper
 from .jobs import log, enqueue
 
@@ -27,6 +27,10 @@ class Batch(BaseModel):
 def schedule(pid: str, body: Batch):
     if not body.confirm:
         raise ValueError("Potvrdite renderovanje odabranih isječaka.")
+    # Freeze the preference for the whole batch, including retries.
+    encoder = settings.EncoderChoice.model_validate(settings.load()).encoder
+    if encoder == "amf":
+        settings.require_amf()
     with db.tx(True) as conn:
         clips = {v["id"]: v for v in db.entries(pid, "clip", conn)}
         ids = list(dict.fromkeys(body.ids))
@@ -44,7 +48,7 @@ def schedule(pid: str, body: Batch):
                     conn,
                     pid,
                     "preview" if body.preview else "render",
-                    {"clip": c, "rows": snapshot, "quality": body.quality},
+                    {"clip": c, "rows": snapshot, "quality": body.quality, "encoder": encoder},
                 )
             )
         return {"jobs": ids_out}
@@ -172,6 +176,30 @@ def join_segments(command, graph, sound, index, pid, clip, assets, fps, length):
     return graph, offset, total
 
 
+def video_options(encoder: settings.Encoder, quality: str):
+    if encoder == "amf":
+        # The RX 5700 XT driver changes levels with planar input. Feed NV12
+        # explicitly. Both paths still produce 8-bit 4:2:0 H.264.
+        qp = {"preview": 22, "standard": 16, "high": 12}[quality]
+        return [
+            "-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp",
+            "-qp_i", str(qp - 2), "-qp_p", str(qp), "-qp_b", str(qp),
+            "-vbaq", "0", "-pix_fmt", "nv12",
+        ]
+    if encoder != "cpu":
+        raise ValueError("Nepoznat video enkoder.")
+    crf, preset = {
+        "preview": ("23", "veryfast"),
+        "standard": ("17", "veryfast"),
+        "high": ("14", "fast"),
+    }[quality]
+    return [
+        "-c:v", "libx264", "-preset", preset, "-crf", crf, "-threads", "4",
+        "-x264-params", "rc-lookahead=12:aq-mode=3" if quality == "high" else "rc-lookahead=10",
+        "-pix_fmt", "yuv420p",
+    ]
+
+
 def perform(jid, pid, kind, args):
     c, rows = args["clip"], args["rows"]
     base = db.folder(pid)
@@ -240,12 +268,13 @@ def perform(jid, pid, kind, args):
             sound = "[sound]"
         else:
             graph += "[out]"
-        crf, preset = {
-            "preview": ("23", "veryfast"),
-            "standard": ("17", "veryfast"),
-            "high": ("14", "fast"),
-        }[args["quality"]]
-        log(jid, f"H.264 · {width}×{height} · {fps:.3f} fps · CRF {crf} · jedan prolaz")
+        encoder = args.get("encoder", "cpu")
+        options = video_options(encoder, args["quality"])
+        if encoder == "amf":
+            label = "AMD AMF · QP " + options[options.index("-qp_p") + 1]
+        else:
+            label = "CPU x264 · CRF " + options[options.index("-crf") + 1]
+        log(jid, f"H.264 · {width}×{height} · {fps:.3f} fps · {label} · jedan prolaz")
         command += [
             "-filter_complex",
             graph,
@@ -256,22 +285,11 @@ def perform(jid, pid, kind, args):
             *([] if sound == "[sound]" else ["-af", "apad"]),
             "-t",
             str(total),
-            "-c:v",
-            "libx264",
-            "-preset",
-            preset,
-            "-crf",
-            crf,
-            "-threads",
-            "4",
-            "-x264-params",
-            "rc-lookahead=12:aq-mode=3" if args["quality"] == "high" else "rc-lookahead=10",
+            *options,
             "-c:a",
             "aac",
             "-b:a",
             "192k" if args["quality"] != "high" else "256k",
-            "-pix_fmt",
-            "yuv420p",
             "-movflags",
             "+faststart",
             "-progress",
@@ -298,9 +316,13 @@ def perform(jid, pid, kind, args):
                     log(jid, "FFmpeg " + str(round(progress * 100)) + "%", progress)
             code = process.wait()
         if code:
-            raise ValueError(
-                (work / "error.txt").read_text("utf-8", errors="replace")[-1400:]
-            )
+            detail = (work / "error.txt").read_text("utf-8", errors="replace")[-1400:]
+            if encoder == "amf":
+                raise ValueError(
+                    "AMD AMF izvoz nije uspio. U Postavke → Sistem odaberite CPU "
+                    "i pokrenite novi izvoz. " + detail
+                )
+            raise ValueError(detail)
         meta_out = media.probe(work / "result.mp4")
         if (
             meta_out["width"] != width
@@ -327,6 +349,7 @@ def perform(jid, pid, kind, args):
                 title=c["title"],
                 kind=kind,
                 quality=args["quality"],
+                encoder=encoder,
                 file=jid + ".mp4",
                 path=str(output / (jid + ".mp4")),
                 elapsed=time.monotonic() - begin,

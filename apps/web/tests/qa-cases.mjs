@@ -39,6 +39,12 @@ export const native = [
 ]
 export const checks = [
   [
+    'publish',
+    'PASS AMF persisted through reload, direct reel and batch',
+    'Selected AMD in System, switched to CPU and back in Publish, completed preview, individual and batch AMF exports, restored CPU',
+    'encoder-1be2e9272c-1 encoder-a9f3d8ab10-1 encoder-b514646342-1',
+  ],
+  [
     'provider-controls',
     'PASS simulated login pending and single external URL intercepted',
     'Mocked login created once, disabled while pending, exact browser URL intercepted',

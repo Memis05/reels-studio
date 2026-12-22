@@ -147,9 +147,13 @@ def gpu_diagnostics():
         if vendor not in detected:
             continue
         try:
+            options = ["-c:v", encoder]
+            if encoder == "h264_amf":
+                from .render import video_options
+                options = video_options("amf", "high")
             media.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i",
                        "testsrc2=s=640x360:r=25", "-frames:v", "4", "-an",
-                       "-c:v", encoder, "-f", "null", "-"], 15)
+                       *options, "-f", "null", "-"], 15)
             checks[encoder] = True
         except (ValueError, OSError, subprocess.TimeoutExpired):
             checks[encoder] = False

@@ -115,6 +115,21 @@ try {
   const hw = await (await diagnostic).json()
   await expect(page.getByText(/Izvoz H.264: CPU/)).toBeVisible()
   for (const name of hw.adapters) await expect(page.getByText(name,{exact:false}).first()).toBeVisible()
+  const encoder = label('Video enkoder')
+  const setEncoder = async choice => {
+    const saved = page.waitForResponse(r=>r.url().endsWith('/api/settings/encoder') && r.request().method()==='PUT')
+    await encoder.selectOption(choice)
+    expect((await saved).ok()).toBe(true)
+    await expect(encoder).toHaveValue(choice)
+    await expect(encoder).toBeEnabled()
+  }
+  await expect(encoder).toHaveValue('cpu')
+  if(process.env.AMF_CASE){
+    expect(hw.encoders.h264_amf).toBe(true)
+    await setEncoder('amf')
+    await expect(page.getByText(/Izvoz H.264: AMD AMF/)).toBeVisible()
+    console.log('PASS AMD AMF preference and detected device')
+  }
   if(desktop){
     const display=await desktop.app.evaluate(({app})=>app.getGPUFeatureStatus())
     const bridge=await page.evaluate(()=>window.studioDesktop.graphics())
@@ -740,8 +755,19 @@ with db.tx(True) as c:
   await expect
     .poll(() => page.locator('.pe-render video').evaluate((v) => v.videoHeight))
     .toBe(1920)
+  if(process.env.AMF_CASE){
+    await expect(page.locator('.pe-render').first()).toContainText('AMD AMF')
+    await expect(encoder).toHaveValue('amf')
+    await setEncoder('cpu')
+    await setEncoder('amf')
+    console.log('PASS publish encoder CPU and AMD AMF selection')
+  }
   await page.locator('.pe-reels').getByRole('button', { name: 'Generiši' }).click()
   await expect(page.locator('.pe-render video')).toHaveCount(2, { timeout: 90000 })
+  if(process.env.AMF_CASE){
+    await expect(page.locator('.pe-render').first()).toContainText('AMD AMF')
+    console.log('PASS AMF preview and high quality individual export')
+  }
   await page.locator('.pe-render').first().getByRole('button', { name: 'TikTok' }).click()
   await expect(page.getByRole('link', { name: 'Objavi na TikTok' })).toHaveAttribute('href', /tiktok/)
   if (process.env.ASSET_CASES) {
@@ -938,6 +964,11 @@ with db.tx(True) as c:
     await expect(page.locator('.pe-render')).toHaveCount(3,{timeout:90000})
     await btn('Generiši sve (2)').click()
     await expect(page.locator('.pe-render')).toHaveCount(5,{timeout:120000})
+    if(process.env.AMF_CASE){
+      await expect(page.locator('.pe-render').filter({hasText:'AMD AMF'})).toHaveCount(5)
+      await setEncoder('cpu')
+      console.log('PASS AMF persisted through reload, direct reel and batch')
+    }
     console.log('PASS manual reel single and batch render')
     execFileSync(py,['-c',`from studio import db
 import sys

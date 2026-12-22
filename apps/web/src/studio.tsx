@@ -1729,7 +1729,7 @@ function ExportPanel({
           <div>
             <b>{e.kind === 'preview' ? 'Preview' : 'Finalni MP4'}</b>
             <small>
-              {e.meta?.width}×{e.meta?.height} · {stamp(e.meta?.duration || 0, false)} · {e.quality}
+              {e.meta?.width}×{e.meta?.height} · {stamp(e.meta?.duration || 0, false)} · {e.quality} · {e.encoder === 'amf' ? 'AMD AMF' : 'CPU x264'}
             </small>
             <div className="cs-links">
               <a href={'/api' + root(p) + '/exports/' + e.id + '?download=true'} download>
