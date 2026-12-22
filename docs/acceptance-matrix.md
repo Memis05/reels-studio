@@ -94,3 +94,8 @@
 
 - Testna instalacija Windows x64 na Ryzen 7 5800X i Radeon RX 5700 XT. 7030 datoteka prošlo poređenje sa win-unpacked. Izbor enkodera u sistemskim postavkama i završnom panelu, testni pregled i pojedinačni izvoz provjereni u output/0116-windows-smoke.log. Izolovani NV12 test output/0116-nv12.log 25/25 kadrova, najniži PSNR 59,91 dB. Dev i instalirani izlazi H.264, AAC.
 - 18 izvoza, triput po enkoderu za svaki od tri izvora. Vidjeti docs/qa/AMD_AMF.md i output/quality-0116-*.log. Sa titlovima, logotipom, gradijentom, uvodom i odjavom u 12 s videu CPU Visoki 15,80 s, AMF Visoki 6,36 s. SSIM prema cijeloj referenci 0,994568 i 0,992897. Na šumovitom primjeru AMF je imao viši SSIM, na čistom je kvalitet sličan. CPU ostaje početni izbor. Završna provjera ostalih grupa i ažuriranje matrice u toku.
+
+### 0.1.16 · završna provjera
+
+- Aplikacija 7b5ceef. Svih 15 instaliranih Windows grupa prošlo u istom pokretanju. 459/466 PASS, 16 simulacija među prolazima, dva blokirana i pet neizvršenih kao u 0.1.15. 414 lokacija, bez zastarjelih veza. output/0116-publish.log potvrđuje izbor AMF-a, trajnost nakon ponovnog učitavanja, direktni i grupni izvoz. Dodatni output/0116-amf-sync.log potvrđuje sva tri profila na AMD, prekid i ponavljanje, A/V +3, +19, +11 ms, gašenje procesa. 9/9 snimaka osnovnog editora piksel po piksel jednako 0.1.15.
+- Probna instalacija uklonjena s kodom 0. Izvor i raniji ID potvrđeni ponovo iz baze samo za čitanje. Instaler ostaje u output/distribution. Dokumentacija i ponavljanje u docs/qa/AMD_AMF.md i docs/qa/QA_REPORT.md. Bez objave ili novih vanjskih slanja.

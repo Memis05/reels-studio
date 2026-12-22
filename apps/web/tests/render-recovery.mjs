@@ -65,6 +65,15 @@ try {
   const pid = await app.evaluate(() => process.pid)
   mainPid = pid
   const btn = (name) => page.getByRole('button', { name, exact: true })
+  if (process.env.AMF_SYNC) {
+    await btn('Postavke').click()
+    await btn('Sistem').click()
+    const encoder=page.getByLabel('Video enkoder',{exact:true})
+    await expect(encoder.locator('option[value="amf"]')).toBeEnabled({timeout:60000})
+    await encoder.selectOption('amf')
+    await expect(page.getByText(/Izvoz H.264: AMD AMF/)).toBeVisible()
+    await btn('Nazad na početnu').first().click()
+  }
   const title = 'Provjera radnika'
   await page.locator('input[type=file]').setInputFiles(file)
   await page.getByLabel('Naziv projekta').fill(title)
@@ -89,8 +98,12 @@ try {
     buffer: Buffer.from('1\n00:00:03,000 --> 00:00:06,000\nPrvi\n'),
   })
   await expect(page.locator('.cs-block')).toHaveCount(1)
+  const profiles = ['high','standard','preview']
+  let rendered = 0
   const render = async () => {
     await btn('Download').click()
+    if (process.env.AMF_SYNC)
+      await page.locator('.cs-style select').selectOption(profiles[rendered++ % 3])
     await btn('Renderuj video').click()
   }
   await render()
@@ -148,6 +161,12 @@ raise RuntimeError('No active render worker')
       .toBe('done')
     const project = await detail()
     expect(project.export).toHaveLength(i)
+    if (process.env.AMF_SYNC) {
+      const item=project.export.find(e=>e.id===current)
+      expect(item.encoder).toBe('amf')
+      expect(item.quality).toBe(profiles[(i-1)%3])
+      console.log('AMF encoder verified',item.quality)
+    }
     const rows = await jobs()
     expect(rows).toHaveLength(i + 1)
     const output = join(exports, rows[0].id + '.mp4')
