@@ -78,15 +78,31 @@ export function Home(props: Props) {
   const sentinel = React.useRef<HTMLDivElement>(null)
   const picker = React.useRef<HTMLInputElement>(null)
 
+  // The composer shrinks once its sentinel scrolls past the top and grows back
+  // only well below that point. Shrinking makes the page shorter, which near the
+  // bottom pulls the scroll position back; without this gap the two would toggle
+  // each other on every frame.
   React.useEffect(() => {
     const el = sentinel.current
-    if (!el) return
-    const io = new IntersectionObserver(([e]) => setCompact(!e.isIntersecting), {
-      root: el.closest('main'),
-      rootMargin: '-10px 0px 0px 0px',
-    })
-    io.observe(el)
-    return () => io.disconnect()
+    const root = el?.closest('main')
+    if (!el || !root) return
+    let frame = 0
+    let on = false
+    const check = () => {
+      frame = 0
+      const d = el.getBoundingClientRect().top - root.getBoundingClientRect().top
+      const next = on ? d < 150 : d < -10
+      if (next !== on) setCompact((on = next))
+    }
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(check)
+    }
+    check()
+    root.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      root.removeEventListener('scroll', onScroll)
+      cancelAnimationFrame(frame)
+    }
   }, [])
 
   function choose(f?: File | null) {
@@ -368,7 +384,6 @@ export function Home(props: Props) {
       </div>
       <div className="home-foot" aria-hidden="true">
         <div className="home-pattern" />
-        <span className="home-mark" />
       </div>
     </div>
   )

@@ -42,4 +42,6 @@ Vrijednosti koje se još učitavaju u postavkama prikazuju ikonicu koja se okre�
 
 ## Boje i pattern početne stranice
 
-Gradijent na vrhu početne stranice ide od tirkizne (`#118c7d`) do pješčane boje (`#cca771`) i polako se pomjera. Na dnu stranice ista svjetlost prelazi u pattern iz `apps/web/src/assets/pattern.svg`, obojen istim prelazom. U sredini je simbol iz `assets/mark.svg`. Pattern se polako pomjera, a uz smanjeno kretanje u sistemu ostaje miran. Prošlo je 55 Windows API testa, a dva mrežna testa su preskočena. Produkcijski build i library smoke test (`DESKTOP=dev`) su prošli.
+Gradijent na vrhu početne stranice ide od tirkizne (`#118c7d`) do pješčane boje (`#cca771`) i polako se pomjera. Na dnu stranice ista svjetlost prelazi u pattern iz `apps/web/src/assets/pattern.svg`, visok 170px i obojen istim prelazom. Pattern je izrezan na tačno 5 × 5 ponavljanja motiva, pa se pločice spajaju bez razmaka. Polako se pomjera, a uz smanjeno kretanje u sistemu ostaje miran.
+
+Forma za novi projekat se skuplja kada se pomakne iznad vrha, a širi se tek kada je 150px ispod njega. Ranije se na dnu stranice skupljala i širila u krug: skupljanje bi skratilo stranicu, a to bi vratilo skrol. Provjera s 90 uzastopnih frejmova na dnu stranice pokazuje da forma ostaje stabilna. Prošlo je 55 Windows API testa, a dva mrežna testa su preskočena. Produkcijski build i library smoke test (`DESKTOP=dev`) su prošli.
