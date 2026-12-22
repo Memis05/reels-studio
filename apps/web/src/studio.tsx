@@ -711,9 +711,7 @@ function StudioEditor({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      // Space keeps controlling playback after the speed was chosen.
-      const speed = el.tagName === 'SELECT' && e.code === 'Space' && el.closest('.pe-speed')
-      if ((['INPUT', 'TEXTAREA', 'SELECT', 'OPTION'].includes(el.tagName) && !speed) || el.isContentEditable) return
+      if (['INPUT', 'TEXTAREA', 'SELECT', 'OPTION'].includes(el.tagName) || el.isContentEditable) return
       if (document.querySelector('.pe-modal')) return
       if (e.code === 'Space') {
         e.preventDefault()

@@ -10,7 +10,7 @@ Otvorite **Projekti**, kreirajte projekat i odaberite snimak. U editoru su korac
 
 ## Slušanje i kretanje
 
-Timeline povucite mišem lijevo ili desno po lenjiru, sličicama ili zvuku. Klik premotava na to mjesto. Brzinu od 0.25× do 2× birate pored dugmeta za reprodukciju, a važi za sve preglede. Vrijednost svakog klizača možete i upisati, pa potvrditi tasterom Enter.
+Timeline povucite mišem lijevo ili desno po lenjiru, sličicama ili zvuku. Klik premotava na to mjesto. Brzinu od x0.25 do x2 birate klikom na ikonicu brzine pored dugmeta za reprodukciju, a važi za sve preglede. Vrijednost svakog klizača možete i upisati, pa potvrditi tasterom Enter.
 
 ## Lokalni rad
 

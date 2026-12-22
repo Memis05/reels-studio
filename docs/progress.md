@@ -66,8 +66,8 @@ Reels editor ima panel **Tekst titlova**. Klik na titl na timeline-u ga otvara i
 
 Prazan dio timeline-a i lenjir se povlače mišem lijevo i desno, a snimak se pomjera ispod playheada. Klik i dalje premotava na to mjesto. Lenjir je ranije pri povlačenju pomjerao playhead do ruba prikaza.
 
-Brzina slušanja od 0.25× do 2× je zajednička za sve korake, pregled prijedloga i gotove videe. Pamti se i poslije ponovnog pokretanja. Ne utiče na izvoz.
+Dugme s ikonicom i trenutnom brzinom (npr. x1) otvara meni s brzinama od x0.25 do x2. Brzina je zajednička za sve korake, pregled prijedloga i gotove videe. Pamti se i poslije ponovnog pokretanja. Ne utiče na izvoz.
 
-Svaki klizač ima polje za unos. Prihvata decimalni zarez i tačku, a kadar, pozicija, prozirnost, zoom i rotacija mogu se upisati preciznije nego povlačenjem.
+Svaki klizač ima polje za unos stalne širine, pa se prikaz ne pomjera dok se vrijednost mijenja. Prihvata decimalni zarez i tačku, a kadar, pozicija, prozirnost, zoom i rotacija mogu se upisati preciznije nego povlačenjem.
 
 Prošlo je 60 Windows API testova, a dva mrežna testa su preskočena. Prošli su i produkcijski build, Windows smoke test u osnovnom i proširenom režimu te u Electronu (`DESKTOP=dev`) i `studio-smoke.mjs` (`DRAG_CASES`, `KEY_CASES`, `EXTRA_CONTROLS`, `STYLE_CONTROLS`). Instaler nije ponovo izrađen u ovoj provjeri.

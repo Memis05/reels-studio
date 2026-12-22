@@ -4,7 +4,7 @@ import { CheckSquare, Clapperboard, Pause, Pencil, Play, Search, Sparkles, Trash
 import { root, source } from './api'
 import { Player } from './player'
 import { NumberField } from './captions'
-import { SpeedSelect } from './speed'
+import { SpeedSelect, speedMenuOpen } from './speed'
 import { fmt } from './steps'
 
 type Dict = Record<string, any>
@@ -269,8 +269,9 @@ function PreviewModal({
   const len = s.end - s.start
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (speedMenuOpen()) return
       if (e.key === 'Escape') close()
-      else if (e.code === 'Space' && (e.target as HTMLElement).tagName !== 'OPTION') {
+      else if (e.code === 'Space') {
         e.preventDefault()
         e.stopPropagation()
         toggle()
@@ -357,6 +358,7 @@ function PreviewModal({
             min={0}
             max={len}
             step={0.01}
+            pad
             unit="s"
             onChange={move}
           />

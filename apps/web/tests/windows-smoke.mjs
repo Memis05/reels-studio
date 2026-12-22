@@ -1065,7 +1065,18 @@ with db.tx(True) as c:
     await field.fill('0')
     await field.blur()
     await expect(label('Horizontalni kadar')).toHaveValue('0')
-    console.log('PASS typed slider values')
+    // The field keeps its place and width whatever value the slider shows.
+    for(const [name,values] of [['Horizontalni kadar',['7','100','0']],['Zoom',['1.05','4','1']]]){
+      const box=()=>label(name+', vrijednost').evaluate(el=>{const r=el.getBoundingClientRect();return [r.left,r.width,el.scrollWidth<=el.clientWidth]})
+      const initial=await box()
+      expect(initial[2]).toBe(true)
+      for(const value of values){
+        await label(name).fill(value)
+        await expect(label(name+', vrijednost')).toHaveValue(value)
+        expect(await box()).toEqual(initial)
+      }
+    }
+    console.log('PASS typed slider values and steady field width')
 
     // Pulling the timeline moves the recording under the playhead by the same distance.
     const film=await page.locator('.cs-track.film').boundingBox(), head=await page.locator('.cs-playhead').boundingBox()
@@ -1092,17 +1103,32 @@ with db.tx(True) as c:
     console.log('PASS timeline drag scroll')
 
     // One speed for all players, kept while the source is reloaded.
-    const speed=label('Brzina reprodukcije')
-    expect(await speed.locator('option').evaluateAll(o=>o.map(x=>Number(x.value)))).toEqual([0.25,0.5,0.75,1,1.25,1.5,1.75,2])
+    const speed=page.locator('button.pe-speed').first()
+    const menu=page.getByRole('menu',{name:'Brzina reprodukcije'})
+    const setSpeed=async rate=>{
+      await speed.click()
+      await menu.getByRole('menuitemradio',{name:'x'+rate,exact:true}).click()
+      await expect(menu).toHaveCount(0)
+      await expect(speed).toHaveText('x'+rate)
+    }
+    await speed.click()
+    expect((await menu.getByRole('menuitemradio').allInnerTexts()).map(t=>t.trim())).toEqual(['x0.25','x0.5','x0.75','x1','x1.25','x1.5','x1.75','x2'])
+    await expect(menu.getByRole('menuitemradio',{checked:true})).toBeFocused()
+    if(process.env.SHOT_DIR)await page.screenshot({path:join(process.env.SHOT_DIR,'speed-menu.png'),animations:'disabled'})
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await speed.click()
+    await page.mouse.click(head.x+200,5)
+    await expect(menu).toHaveCount(0)
     for(const rate of ['0.25','2']){
-      await speed.selectOption(rate)
+      await setSpeed(rate)
       expect(await engine.evaluate(v=>v.playbackRate)).toBe(Number(rate))
     }
     await btn('Reprodukuj reels').click()
     await expect(btn('Reprodukuj reels')).toBeVisible({timeout:10000})
     await expect.poll(current).toBeCloseTo(3.5,1)
     // A pull during playback continues it afterwards.
-    await speed.selectOption('0.25')
+    await setSpeed('0.25')
     await btn('Reprodukuj reels').click()
     await page.mouse.move(head.x,y)
     await page.mouse.down()
@@ -1112,9 +1138,9 @@ with db.tx(True) as c:
     await expect(btn('Pauza')).toBeVisible()
     await expect.poll(()=>engine.evaluate(v=>v.paused)).toBe(false)
     await btn('Pauza').click()
-    await speed.selectOption('1.5')
+    await setSpeed('1.5')
     await page.reload()
-    await expect(speed).toHaveValue('1.5')
+    await expect(speed).toHaveText('x1.5')
     await expect.poll(()=>engine.evaluate(v=>v.playbackRate)).toBe(1.5)
     await expect(page.locator('.pe-save.saved')).toBeVisible({timeout:10000})
     await btn('Nazad na highlights').click()
@@ -1126,14 +1152,20 @@ with db.tx(True) as c:
     await label('Pozicija u sekundama').press('Enter')
     await expect.poll(()=>clip.evaluate(v=>v.currentTime)).toBeCloseTo(2.25,1)
     if(process.env.SHOT_DIR)await page.screenshot({path:join(process.env.SHOT_DIR,'modal.png'),animations:'disabled'})
+    // Escape closes only the speed menu, then the preview.
+    await modal.locator('.pe-speed').click()
     await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(modal).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(modal).toHaveCount(0)
     await step('5 · Objava')
     expect(await page.locator('.pe-render video').first().evaluate(v=>v.playbackRate)).toBe(1.5)
     if(process.env.SHOT_DIR)await page.screenshot({path:join(process.env.SHOT_DIR,'publish.png'),animations:'disabled'})
     await step('2 · Titlovi')
     if(process.env.SHOT_DIR)await page.screenshot({path:join(process.env.SHOT_DIR,'step2.png'),animations:'disabled'})
     expect(await page.locator('.pe-stage video').first().evaluate(v=>v.playbackRate)).toBe(1.5)
-    await label('Brzina reprodukcije').selectOption('1')
+    await setSpeed('1')
     await expect.poll(async()=>(await saved()).text).toBe('Čuvaj izvorni snimak.')
     console.log('PASS playback speed in the editor, reel, preview and finished video')
     await step('4 · Highlights i reels')

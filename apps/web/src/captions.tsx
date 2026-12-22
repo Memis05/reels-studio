@@ -355,6 +355,7 @@ export function NumberField({
   step = 1,
   onChange,
   unit = '',
+  pad,
 }: {
   label: string
   value: number
@@ -363,10 +364,14 @@ export function NumberField({
   step?: number
   onChange: (v: number) => void
   unit?: string
+  /** Always show all decimals, for a value that changes on its own. */
+  pad?: boolean
 }) {
   const [draft, setDraft] = useState<string | null>(null)
-  const shown = String(Math.round(value * 100) / 100)
   const decimals = (String(step).split('.')[1] || '').length
+  const shown = pad ? value.toFixed(decimals) : String(+value.toFixed(decimals))
+  // Room for the longest possible value: the width must not follow the value while the slider moves.
+  const chars = Math.max(3, ...[min, max].map((v) => String(Math.trunc(v)).length + (decimals && decimals + 1)))
   // Both a decimal comma and a decimal point are accepted.
   const typed = draft === null ? value : parseFloat(draft.replace(',', '.'))
   function commit(next: number) {
@@ -383,7 +388,7 @@ export function NumberField({
         autoComplete="off"
         aria-label={label}
         title={'Upišite vrijednost od ' + min + ' do ' + Math.round(max * 100) / 100}
-        style={{ width: Math.max(3, shown.length, draft?.length ?? 0) + 1.6 + 'ch' }}
+        style={{ width: `calc(${chars}ch + 14px)` }}
         value={draft ?? shown}
         onFocus={(e) => e.target.select()}
         onChange={(e) => setDraft(e.target.value)}

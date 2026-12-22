@@ -204,19 +204,34 @@
 }
 
 /* Playback speed */
-.pe-speed {
+.cs.pe .pe-speed {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  color: var(--pe-muted);
+  justify-content: flex-start;
+  flex: none;
+  gap: 6px;
+  /* Fits the longest speed, so nothing next to it moves. */
+  width: 74px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #c9c9cf;
+  font-size: 12.5px;
 }
-.pe-speed.on {
+.cs.pe .pe-speed:hover,
+.cs.pe .pe-speed[aria-expanded='true'] {
+  background: #232325;
+}
+.cs.pe .pe-speed.on {
   color: var(--pe-cyan);
 }
-.cs.pe .pe-speed select {
-  width: 76px;
-  padding: 4px 8px;
-  font-size: 12px;
+.pe-menu.pe-speed-menu {
+  width: 130px;
+}
+.pe-speed-menu button[aria-checked='true'] {
+  color: #3ec6f0;
 }
 .pe-stage > .pe-speed {
   position: absolute;
