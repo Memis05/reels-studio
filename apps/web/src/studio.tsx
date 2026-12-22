@@ -1218,6 +1218,8 @@ function StudioEditor({
         )}
       </div>
 
+      {/* Step 4's highlight gallery works from its cards, so it needs no timeline. */}
+      {!gallery && (
       <Timeline
         p={p}
         rows={rows}
@@ -1303,6 +1305,7 @@ function StudioEditor({
         reels={!rclip && (tab === 'highlights' || tab === 'publish') ? reels : undefined}
         openReel={(id) => openReel(id)}
       />
+      )}
     </div>
   )
 }

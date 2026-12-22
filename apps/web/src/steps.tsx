@@ -179,7 +179,17 @@ function Segmented<T extends string>({
   )
 }
 
-function RangeFields({ range, setRange, duration }: { range: Range; setRange: (r: Range) => void; duration: number }) {
+function RangeFields({
+  range,
+  setRange,
+  duration,
+  timeline = true,
+}: {
+  range: Range
+  setRange: (r: Range) => void
+  duration: number
+  timeline?: boolean
+}) {
   const r = range ?? { start: 0, end: Math.min(duration, 60) }
   return (
     <div className="pe-range">
@@ -201,7 +211,8 @@ function RangeFields({ range, setRange, duration }: { range: Range; setRange: (r
         </label>
       ))}
       <small>
-        {fmt(r.start)} – {fmt(r.end)} · povucite rubove plavog raspona na timeline-u
+        {fmt(r.start)} – {fmt(r.end)}
+        {timeline && ' · povucite rubove plavog raspona na timeline-u'}
       </small>
     </div>
   )
@@ -743,9 +754,9 @@ export function HighlightsPanel({
         <Sparkles size={16} /> {live(job) ? 'Tražim highlights…' : 'Predloži highlights'}
       </button>
       <ThoughtFeed job={job} title="Tražim najbolje dijelove" />
-      <Section title="Ručni reels" hint="Označite raspon na timeline-u i napravite reels bez AI prijedloga.">
+      <Section title="Ručni reels" hint="Upišite početak i kraj raspona i napravite reels bez AI prijedloga.">
         {range ? (
-          <RangeFields range={range} setRange={setRange} duration={duration} />
+          <RangeFields range={range} setRange={setRange} duration={duration} timeline={false} />
         ) : (
           <button
             className="pe-ghost"
