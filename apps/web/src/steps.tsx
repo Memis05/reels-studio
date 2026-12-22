@@ -23,6 +23,7 @@ import {
 import { api, root, useAction } from './api'
 import { diff } from './diff'
 import { ModelPicker, globalLabel, useCodexModels } from './aimodel'
+import { Disclosure, InfoTip } from './infotip'
 
 type Dict = Record<string, any>
 type Report = (s: string) => void
@@ -268,6 +269,7 @@ export function GeneratePanel({
     diarize: false,
     ...pref,
   }))
+  const ids = React.useId()
   const scope = range ? 'range' : 'all'
   const job = useLatest(jobs, ['transcribe'])
   const profiles: Dict[] = system.data?.profiles || []
@@ -348,8 +350,7 @@ export function GeneratePanel({
         />
         {range && <RangeFields range={range} setRange={setRange} duration={duration} />}
       </Section>
-      <details className="pe-more">
-        <summary>Napredno</summary>
+      <Disclosure title="Napredno">
         <label className="pe-field">
           <span>Uređaj</span>
           <select value={opt.device} onChange={(e) => set({ ...opt, device: e.target.value })}>
@@ -358,15 +359,29 @@ export function GeneratePanel({
             <option value="cuda">CUDA GPU</option>
           </select>
         </label>
-        <label className="pe-field">
-          <span>Beam size</span>
-          <input type="number" min={1} max={20} value={opt.beam} onChange={(e) => set({ ...opt, beam: +e.target.value })} />
-        </label>
-        <label className="pe-field">
-          <span>Imena i stručni termini</span>
-          <input value={opt.prompt} onChange={(e) => set({ ...opt, prompt: e.target.value })} />
-        </label>
-      </details>
+        <div className="pe-field">
+          <span className="pe-field-label">
+            <label htmlFor={ids + 'beam'}>Beam size</label>
+            <InfoTip label="Beam size">
+              Koliko varijanti teksta model istovremeno uspoređuje prije nego što odabere najvjerovatniju.
+              Veća vrijednost (npr. 8–10) može dati malo tačnije titlove, ali je prepoznavanje sporije i
+              troši više memorije. Manja (1–3) je najbrža. Preporučeno: 5.
+            </InfoTip>
+          </span>
+          <input id={ids + 'beam'} type="number" min={1} max={20} value={opt.beam} onChange={(e) => set({ ...opt, beam: +e.target.value })} />
+        </div>
+        <div className="pe-field">
+          <span className="pe-field-label">
+            <label htmlFor={ids + 'prompt'}>Imena i stručni termini</label>
+            <InfoTip label="Imena i stručni termini">
+              Upišite imena, nazive i stručne riječi koje se pojavljuju u snimku, odvojene zarezom (npr.
+              imena govornika, arapske izraze, nazive mjesta). Model ih koristi kao nagovještaj da bi ih
+              tačno napisao. Ostavite prazno ako nije potrebno.
+            </InfoTip>
+          </span>
+          <input id={ids + 'prompt'} value={opt.prompt} onChange={(e) => set({ ...opt, prompt: e.target.value })} />
+        </div>
+      </Disclosure>
       <button className="pe-primary" disabled={live(job) || (chosen && !chosen.available)} onClick={start}>
         <Wand2 size={16} /> {live(job) ? 'Generišem titlove…' : 'Generiši titlove'}
       </button>

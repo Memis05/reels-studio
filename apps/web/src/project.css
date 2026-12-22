@@ -429,13 +429,98 @@
   margin-top: 2px;
 }
 .pe-more summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
   cursor: pointer;
   color: var(--pe-muted);
   font-size: 12px;
+  list-style: none;
+  user-select: none;
 }
-.pe-more[open] {
+.pe-more summary::-webkit-details-marker {
+  display: none;
+}
+.pe-more summary:hover {
+  color: var(--pe-text);
+}
+.pe-more-chevron {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  transition: transform 0.2s ease;
+}
+.pe-more[open] > summary .pe-more-chevron {
+  transform: rotate(180deg);
+}
+.pe-more-body {
   display: grid;
-  gap: 10px;
+  gap: 16px;
+  margin-top: 10px;
+}
+.pe-field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pe-field-label label {
+  font-size: inherit;
+  color: inherit;
+}
+
+/* Info icon and its popover (rendered in <body>, above every panel). */
+.info-tip {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: var(--pe-muted, #8c8c94);
+  cursor: help;
+}
+.info-tip:hover,
+.info-tip:focus-visible {
+  color: #3ec6f0;
+}
+.info-tip svg {
+  width: 13px;
+  height: 13px;
+}
+.info-pop {
+  position: fixed;
+  z-index: 2000;
+  width: max-content;
+  max-width: 280px;
+  padding: 10px 12px;
+  transform: translate(-50%, -100%);
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #c9c9cf;
+  background: #1d1d1f;
+  border: 1px solid #303033;
+  border-radius: 10px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  animation: info-pop 0.14s ease-out;
+}
+.info-pop.below {
+  transform: translate(-50%, 0);
+}
+.info-pop strong {
+  color: #ececee;
+  font-size: 12.5px;
+}
+@keyframes info-pop {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Model cards / segmented / chips */
