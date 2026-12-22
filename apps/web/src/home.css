@@ -470,6 +470,8 @@ body {
   border-top: 1px solid var(--hairline);
 }
 .lib-dialog {
+  /* Tailwind's preflight zeroes the browser's auto margins that centre a modal dialog. */
+  margin: auto;
   width: min(420px, calc(100vw - 32px));
   padding: 22px;
   color: var(--text);
