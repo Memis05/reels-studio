@@ -261,7 +261,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  scrollbar-width: thin;
 }
 .sb-list {
   list-style: none;
