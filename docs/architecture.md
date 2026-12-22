@@ -7,7 +7,7 @@ SQLite koristi SQLAlchemy konekcije, Alembic migracije, WAL i strane ključeve. 
 
 ## Obrada i oporavak
 
-Import čita HTTP tijelo u dijelovima. Fajl i thumbnail se objavljuju tek nakon uspješnog FFprobe i FFmpeg koraka. Reprodukcija prvo koristi original. Ako browser prijavi nepodržan format, lokalni radnik priprema kompatibilnu kopiju. Završni render uvijek čita original.
+Import čita HTTP tijelo u dijelovima. Fajl i thumbnail se objavljuju tek nakon uspješnog FFprobe i FFmpeg koraka. Reprodukcija koristi original kada ga uređaj ispravno dekodira. H.264 se pušta direktno. Za ostale video kodeke `decoder.ts` pri otvaranju projekta poredi tri kadra iz browsera s kadrovima koje FFmpeg dekodira na procesoru. Ako se ne podudaraju ili browser prijavi grešku, `stream.py` dekodira snimak na procesoru i šalje ga kao HLS u dijelovima od 4 sekunde. FFmpeg radi samo malo ispred pozicije gledanja, a stari dijelovi se brišu. Ako ni to nije moguće, i za zvučne fajlove, lokalni radnik priprema kompatibilnu kopiju. Završni render uvijek čita original.
 
 Scheduler prosljeđuje identifikator posla zasebnom Python procesu. Windows Job Object vezuje potomke za životni ciklus servera. Radnik dobija signal za početak nakon povezivanja sa nadzorom. Prekid i završni upis provjeravaju status u bazi. Restart označava nezavršene poslove prekinutim i čuva ih za ponovni pokušaj.
 

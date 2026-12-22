@@ -150,6 +150,9 @@ def delete(pid: str):
         ).fetchone():
             raise HTTPException(409, "Prvo prekinite aktivne poslove.")
         conn.execute("DELETE FROM projects WHERE id=?", (pid,))
+    from . import stream
+
+    stream.close(pid)
     folder = db.folder(pid)
     if not remove_folder(folder, attempts=8):
         # Windows keeps a file that is still streamed or scanned locked for a moment.
