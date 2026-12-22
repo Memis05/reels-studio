@@ -2,7 +2,7 @@
 
 Lokalni video studio za Windows 11 sa interfejsom na bosanskom. Učitajte snimak, uredite ili uvezite SRT, napravite vertikalne isječke i izvezite H.264/AAC MP4. Aplikacija čuva projekte na računaru.
 
-## Desktop izdanje 0.1.18 za lokalno testiranje
+## Desktop izdanje 0.1.19 za lokalno testiranje
 
 Početni izbor **Automatski** provjerava AMD AMF na probnim kadrovima. Ako provjera uspije, novi izvozi koriste **GPU · AMD AMF** i **Optimizovano** (H.264 VBR, cilj 5,586 Mb/s, AAC 256 kb/s). U suprotnom koristi se **CPU · x264**. Ako automatsko AMF kodiranje zakaže tokom izvoza, aplikacija jednom ponavlja kodiranje na CPU-u. Za profil Optimizovano tada se koristi CPU Visoki.
 
@@ -11,7 +11,11 @@ U **Postavke → Sistem → Video enkoder** ili u završnom koraku generisanja r
 Za CPU je početni kvalitet pri generisanju reelsa Visoki. [Kvalitet snimka i veličina fajla](docs/qa/REELS_QUALITY.md). U Postavke → Sistem možete vidjeti provjeru GPU-a i podatke o tome šta se koristi za izvoz i transkripciju.
 
 
-Na Windowsu x64 pokrenite nepotpisani `output/distribution/Reels-Studio-AI-0.1.18-win-x64.exe` iz provjerenog lokalnog builda. Izaberite folder i otvorite Reels Studio AI iz Start menija. Ne zaobilazite sistemska upozorenja. Za macOS još nema provjerenog instalera.
+Na Windowsu x64 pokrenite nepotpisani `output/distribution/Reels-Studio-AI-0.1.19-win-x64.exe` iz provjerenog lokalnog builda. Izaberite folder i otvorite Reels Studio AI iz Start menija. Ne zaobilazite sistemska upozorenja. Za macOS još nema provjerenog instalera.
+
+Ugrađeni logo, gradijent, odjava „Hvala na gledanju“ i Blinker Bold nalaze se u [resursima aplikacije](apps/api/studio/resources). Grafike i odjava mogu se ponovo generisati pomoću `.venv/Scripts/python.exe scripts/build-library.py`. Za redovan rad i pakovanje ovaj korak nije potreban.
+
+Projekti koji već imaju kopiju ranije grafike ili odjave nastavljaju koristiti tu kopiju. Ako je stariji isječak referencirao samo `builtin:outro`, sada se koristi nova odjava. Za zadržavanje starog izgleda uvezite sačuvani MP4 u Biblioteku i odaberite ga za taj isječak.
 
 Ctrl+O bira snimak. Kreirajte projekat, uvezite SRT ili u postavkama modela odaberite Faster Whisper i pokrenite preuzimanje tek nakon provjere potrebnog prostora i licence. Preuzimanje se povezuje s Hugging Faceom. Težine nisu uključene u instalaciju. Ako ubrzanje nije dostupno, odaberite CPU. Lokalno uređivanje, postojeći modeli i izvoz ne zahtijevaju prijavu. Bez mreže nema novih modela, mrežne analize ni provjere izdanja.
 

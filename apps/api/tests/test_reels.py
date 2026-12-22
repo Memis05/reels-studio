@@ -36,8 +36,19 @@ def test_suggestions_are_kept_and_curated(client, project):
 
 def test_shared_library(client, project, movie):
     items = client.get("/api/catalog").json()
-    assert {"builtin:outro", "builtin:logo"} <= {i["id"] for i in items}
-    assert next(i for i in items if i["id"] == "builtin:outro")["duration"] > 0
+    assert {"builtin:outro", "builtin:logo", "builtin:gradient"} <= {i["id"] for i in items}
+    assert abs(next(i for i in items if i["id"] == "builtin:outro")["duration"] - 4) < 0.05
+    for name in ("logo", "gradient"):
+        response = client.get("/api/catalog/builtin:" + name + "/thumbnail")
+        assert response.status_code == 200
+        with Image.open(io.BytesIO(response.content)) as image:
+            image.load()
+            assert image.mode == "RGBA" and image.size == (1080, 1920)
+            assert image.getpixel((540, 0))[3] == 0
+            if name == "gradient":
+                assert image.getpixel((540, 1919))[3] > 200
+            else:
+                assert image.getpixel((152, 168))[3] == 255
     bad = client.post("/api/catalog?name=a.png&kind=intro", content=png("#ff0000"))
     assert bad.status_code == 400
     overlay = client.post("/api/catalog?name=znak.png&kind=overlay", content=png("#00ff00"))
@@ -145,3 +156,49 @@ def test_layer_order_decides_what_is_in_front(client, project):
     assert pixel([red, grad], (100, 2))[0] > 200
     # A hidden layer is not rendered.
     assert pixel([red, dict(grad, visible=False)])[0] > 200
+
+
+def test_legacy_builtin_copy_is_preserved(client, project):
+    pid = project.split("/")[-1]
+    url = project + "/catalog/builtin:logo"
+    old = client.post(url).json()
+    old.pop("catalogRevision")
+    original = db.folder(pid) / old["file"]
+    original.write_bytes(png("#00ff00"))
+    before = original.read_bytes()
+    with db.tx(True) as conn:
+        db.put(conn, pid, "asset", old)
+    current = client.post(url).json()
+    assert current["id"] != old["id"]
+    assert client.post(url).json()["id"] == current["id"]
+    assert original.read_bytes() == before
+    assert (db.folder(pid) / current["file"]).read_bytes() != before
+
+
+def test_render_studio_library(client, project):
+    from test_speech import wait
+    from studio import media
+
+    def attach(name):
+        response = client.post(project + "/catalog/builtin:" + name)
+        response.raise_for_status()
+        return response.json()["id"]
+
+    pid = project.split("/")[-1]
+    text = "1\n00:00:00,000 --> 00:00:01,000\nŽuti čaj i šećer\n"
+    client.put(project + "/subtitles", json={"srt": text}).raise_for_status()
+    clip = client.post(project + "/clips", json={"end": 1}).json()
+    clip.update(width=540, height=960, fps=30, outro=attach("outro"))
+    clip["captions"].update(font="Blinker", size=42)
+    clip["layers"] = [
+        dict(id=name, type="image", asset=attach(name), x=0, y=0, w=1, h=1)
+        for name in ("gradient", "logo")
+    ]
+    client.put(project + "/clips/" + clip["id"], json=clip).raise_for_status()
+    batch = client.post(project + "/render", json={"ids": [clip["id"]], "confirm": True})
+    job = wait(client, batch.json()["jobs"][0], pid)
+    assert job["status"] == "done", job
+    item = client.get(project).json()["export"][-1]
+    assert abs(item["meta"]["duration"] - 5) < 0.1
+    assert item["meta"]["audio"]
+    media.run(["ffmpeg", "-v", "error", "-xerror", "-i", item["path"], "-f", "null", "-"])

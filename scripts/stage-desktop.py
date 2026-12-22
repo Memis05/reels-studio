@@ -96,14 +96,11 @@ for env in (".venv", ".workers/faster"):
             if src.is_file():
                 copy(src, python / lib / f)
 
-for path in (
-    "apps/api/studio",
-    "CaptionForge/Blinker-Bold.ttf",
-    "ReelsPipeline/helpers/outro.mp4",
-    "ReelsPipeline/helpers/gradient.png",
-    "ReelsPipeline/helpers/logo.png",
-):
-    copy(root / path, stage / path)
+studio = Path("apps/api/studio")
+copy(root / studio, stage / studio)
+for name in ("logo.png", "gradient.png", "outro.mp4", "fonts/Blinker-Bold.ttf", "fonts/OFL.txt"):
+    if not (stage / studio / "resources" / name).is_file():
+        raise SystemExit(f"Missing studio resource: {name}")
 for exe in ("ffmpeg", "ffprobe"):
     binary = Path(shutil.which(exe))
     copy(binary, stage / "bin" / binary.name)

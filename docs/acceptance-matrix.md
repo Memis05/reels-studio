@@ -85,3 +85,8 @@ Detaljne rezultate po izdanju čuva [dnevnik migracije](../MIGRATION_PROGRESS.md
 ### Održavanje testova
 
 - Uz STUDIO_SHOTS postavljen na izdvojenu mapu, `node apps/web/tests/studio-smoke.mjs` sačuvao je tri PNG datoteke i uklonio testni profil iz Windows Temp. Upoređen je popis reels-studio-* mapa prije i poslije testa. Produkcijski build je prošao. Windows API testovi imaju 52 prolaza i dva preskočena mrežna testa.
+
+### 0.1.19 · Samostalna biblioteka
+
+- Grafike, font s licencom i odjava nalaze se u apps/api/studio/resources. Generator je scripts/build-library.py. Stari folderi ostaju za korisničku arhivu, bez zavisnosti u kodu i pakovanju. Ranije uvezene kopije u projektima ostaju očuvane. Direktna referenca builtin:outro sada koristi novu odjavu.
+- Windows provjera ima 54 API prolaza, 2 preskočena mrežna testa, 10 prolaza u kopiji bez starih foldera, produkcijski build i web test. Instalirane grupe studio, library-smoke i publish prošle su zajedno. Devet poređenja osnovnog ekrana identično je 0.1.18. Upute i dokazi su u docs/qa/QA_REPORT.md. Uklanjanje starih foldera čeka korisničku arhivu.

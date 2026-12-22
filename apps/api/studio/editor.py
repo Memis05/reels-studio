@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, FiniteFloat
 from PIL import Image, ImageOps, ImageFont, UnidentifiedImageError
-from . import db
+from . import db, resources
 from .clips import new_clip
 from .subtitles import Time
 
@@ -84,9 +84,9 @@ BUILTIN_OUTRO = "builtin:outro"
 
 
 def bumper(pid, value, assets):
-    """Path of an intro/outro clip: a project video asset or the bundled ReelsPipeline outro."""
+    """Path of an intro/outro clip: a project video asset or the bundled studio outro."""
     if value == BUILTIN_OUTRO:
-        return Path(__file__).resolve().parents[3] / "ReelsPipeline" / "helpers" / "outro.mp4"
+        return resources.OUTRO
     return db.folder(pid) / assets[value]["file"]
 
 

@@ -27,4 +27,4 @@ Browser iscrtava video na canvasu, a grafiku dobija od istog Pillow rasterizator
 
 ## Lokalni podaci i pristup
 
-Storage sadrži studio.sqlite3, models i projects. Putanje do korisničkih medija nalaze se pod UUID direktorijem projekta. Naziv projekta je tekstualni podatak. HTTP izmjene traže lokalni token sesije i provjeru origina. CLI upravlja svojom prijavom. Postojeće CaptionForge i ReelsPipeline skripte ostaju dostupne zasebno, a editor može koristiti priloženi Blinker font.
+Storage sadrži studio.sqlite3, models i projects. Putanje do korisničkih medija nalaze se pod UUID direktorijem projekta. Naziv projekta je tekstualni podatak. HTTP izmjene traže lokalni token sesije i provjeru origina. CLI upravlja svojom prijavom. API učitava ugrađene resurse iz apps/api/studio/resources. Isti direktorij ulazi u desktop paket. Ranije kopije u projektima ostaju nezavisne od biblioteke.

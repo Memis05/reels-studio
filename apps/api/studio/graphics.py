@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 from fastapi import APIRouter
 from fastapi.responses import Response
 from pydantic import BaseModel
-from . import db
+from . import db, resources
 from .editor import Clip, check
 from .subtitles import Time, active, timed_words
 
@@ -21,7 +21,7 @@ def fontfile(style, pid, assets):
     name = style["font"]
     fonts = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
     if name == "Blinker":
-        return Path(__file__).resolve().parents[3] / "CaptionForge" / "Blinker-Bold.ttf"
+        return resources.BLINKER
     if name in {"Arial", "Georgia"}:
         if sys.platform == "darwin":
             return Path("/System/Library/Fonts/Supplemental") / (name + (" Bold" if style["bold"] else "") + ".ttf")

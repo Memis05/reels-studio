@@ -452,6 +452,11 @@ with db.tx(True) as c:
   await expect(btn('1 · Generiši titlove')).toBeVisible()
   await expect(page.locator('.pe-rtrack .pe-reel-block')).toBeVisible()
   await expect(label('Početak reelsa (s)')).toHaveValue('1')
+  if (process.env.PUBLISH_CASES) {
+    const engine = page.locator('video.engineVideo')
+    await expect.poll(() => engine.evaluate(v => v.readyState)).toBeGreaterThan(0)
+    await expect.poll(() => engine.evaluate(v => v.currentTime)).toBeCloseTo(1, 1)
+  }
   console.log('PASS step 4 gallery: length filters, remove suggestion, range preview modal, reel editor in the same shell')
   if (process.env.LAYER_CASES) {
     const name = label('Naziv reelsa')
@@ -543,9 +548,12 @@ with db.tx(True) as c:
   // Drag the picture to pan the crop: right half (blue), then left half (red).
   const stage = await page.locator('.pe-reel-stage').boundingBox()
   if(process.env.PUBLISH_CASES){
-    const engine=page.locator('video.engineVideo')
-    await expect.poll(()=>engine.evaluate(v=>v.readyState)).toBeGreaterThan(0)
-    await expect.poll(()=>engine.evaluate(v=>v.currentTime)).toBeCloseTo(1,1)
+    // Trimming may move the playhead. Check the initial position before editing.
+    if (process.env.TRIM_CASES) {
+      const engine = page.locator('video.engineVideo')
+      await engine.evaluate(v => { v.currentTime = 1 })
+      await expect.poll(() => engine.evaluate(v => v.currentTime)).toBeCloseTo(1, 1)
+    }
     const scene=page.locator('.pe-reel-stage')
     const position=label('Horizontalni kadar')
     const original=await position.inputValue()
@@ -790,7 +798,13 @@ with db.tx(True) as c:
     }
     for(const ext of ['SRT','MP4']){
       const target=join(scratch,'download.'+ext.toLowerCase())
-      await saveDownload(browser,item.getByRole('link',{name:ext,exact:true}),target)
+      const link = item.getByRole('link', { name: ext, exact: true })
+      if (desktop) await saveDownload(browser, link, target)
+      else {
+        const download = page.waitForEvent('download')
+        await link.click()
+        await (await download).saveAs(target)
+      }
       await expect.poll(()=>existsSync(target)).toBe(true)
       if(ext==='SRT')expect((await import('node:fs')).readFileSync(target,'utf8')).toContain('-->')
       else execFileSync('ffmpeg',['-v','error','-xerror','-i',target,'-f','null','-'])
@@ -860,7 +874,7 @@ with db.tx(True) as c:
   // Shared library: the bundled outro is added after the reel and shown on the timeline.
   await btn('Reels: Biblioteka').click()
   await page.getByRole('tab', { name: 'Outro' }).click()
-  await btn('Dodaj ReelsPipeline outro').click()
+  await btn('Dodaj Hvala na gledanju').click()
   await expect(page.locator('.pe-bumper')).toHaveText('Outro')
   if (process.env.ASSET_CASES) {
     await btn('Ukloni outro').click()

@@ -727,17 +727,22 @@ export function useCatalog() {
 /** Duration of an intro/outro value stored on a clip (project asset id or builtin:outro). */
 export function bumperLength(p: any, value: string | null | undefined, catalog?: Dict[]) {
   if (!value) return 0
-  if (value === 'builtin:outro') return catalog?.find((i) => i.id === value)?.duration || 3
+  if (value === 'builtin:outro') return catalog?.find((i) => i.id === value)?.duration || 4
   return p.asset.find((a: Dict) => a.id === value)?.duration || 3
 }
 export function bumperName(p: any, value: string | null | undefined) {
   if (!value) return ''
-  if (value === 'builtin:outro') return 'ReelsPipeline outro'
+  if (value === 'builtin:outro') return 'Hvala na gledanju'
   return p.asset.find((a: Dict) => a.id === value)?.name || 'Video'
 }
 /** Library item a project asset (or builtin value) was copied from, for thumbnails. */
-const catalogOf = (p: any, value: string | null | undefined) =>
-  value?.startsWith('builtin:') ? value : p.asset.find((a: Dict) => a.id === value)?.catalog
+const catalogOf = (p: any, value: string | null | undefined) => {
+  if (value?.startsWith('builtin:')) return value
+  const asset = p.asset.find((a: Dict) => a.id === value)
+  // Copies from the previous library have different artwork under the same catalog ID.
+  if (asset?.catalog?.startsWith('builtin:') && !asset.catalogRevision) return null
+  return asset?.catalog
+}
 const thumb = (id: string) => '/api/catalog/' + encodeURIComponent(id) + '/thumbnail'
 
 export function LibraryPanel({
@@ -914,8 +919,8 @@ function imageBox(url: string, clip: Dict): Promise<Dict> {
 
 /** Small preview of a layer for the stack list. */
 function LayerThumb({ l, p }: { l: Dict; p: any }) {
-  const cat = l.type === 'image' ? catalogOf(p, l.asset) : null
-  if (cat) return <img className="pe-lthumb" src={thumb(cat)} alt="" />
+  if (l.type === 'image' && p.asset.some((a: Dict) => a.id === l.asset))
+    return <img className="pe-lthumb" src={'/api' + root(p) + '/assets/' + encodeURIComponent(l.asset)} alt="" />
   const style: React.CSSProperties =
     l.type === 'gradient'
       ? { background: `linear-gradient(rgba(255,255,255,.06), ${l.color})` }

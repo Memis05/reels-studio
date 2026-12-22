@@ -1,7 +1,7 @@
 """Shared asset library: intros, outros, overlay images and fonts reusable in every project.
 
 Items are copied into a project's assets when used, so renders and duplicated projects stay
-self-contained. The bundled ReelsPipeline helpers are always offered as read-only items.
+self-contained. The bundled studio assets are always offered as read-only items.
 """
 
 import json
@@ -15,15 +15,14 @@ from typing import Literal
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, Response
 
-from . import db, media
+from . import db, media, resources
 from .editor import receive
 
 router = APIRouter()
-HELPERS = Path(__file__).resolve().parents[3] / "ReelsPipeline" / "helpers"
 BUILTINS = {
-    "builtin:outro": dict(kind="outro", type="video", name="ReelsPipeline outro", file="outro.mp4"),
+    "builtin:outro": dict(kind="outro", type="video", name="Hvala na gledanju", file=resources.OUTRO.name),
     "builtin:logo": dict(kind="overlay", type="image", name="Logo", file="logo.png"),
-    "builtin:gradient": dict(kind="overlay", type="image", name="Gradijent (ReelsPipeline)", file="gradient.png"),
+    "builtin:gradient": dict(kind="overlay", type="image", name="Gradijent (ponoćni)", file="gradient.png"),
 }
 Kind = Literal["intro", "outro", "overlay", "font"]
 TYPES = {"intro": "video", "outro": "video", "overlay": "image", "font": "font"}
@@ -41,7 +40,7 @@ def folder():
 
 def builtin(iid):
     item = BUILTINS[iid]
-    path = HELPERS / item["file"]
+    path = resources.ROOT / item["file"]
     out = {**item, "id": iid, "builtin": True, "created": 0}
     if item["type"] == "video":
         if iid not in _durations:
@@ -65,7 +64,7 @@ def find(iid):
 def items():
     out = []
     for iid in BUILTINS:
-        if (HELPERS / BUILTINS[iid]["file"]).is_file():
+        if (resources.ROOT / BUILTINS[iid]["file"]).is_file():
             out.append(builtin(iid)[0])
     with db.tx() as conn:
         out += [
@@ -128,7 +127,8 @@ def _thumbnail(iid: str):
     item, path = find(iid)
     if item["type"] != "video":
         return FileResponse(path)
-    dest = folder() / (iid.replace(":", "-") + ".jpg")
+    suffix = "-" + resources.REVISION if iid in BUILTINS else ""
+    dest = folder() / (iid.replace(":", "-") + suffix + ".jpg")
     if not dest.exists():
         with tempfile.TemporaryDirectory(dir=folder()) as temp:
             frame = Path(temp) / "frame.jpg"
@@ -147,10 +147,12 @@ def _thumbnail(iid: str):
 def use(pid: str, iid: str):
     """Copy a library item into the project's assets (once) and return the project asset."""
     item, path = find(iid)
+    revision = resources.REVISION if iid in BUILTINS else None
     with db.tx() as conn:
         db.project(pid, conn)
         existing = next(
-            (a for a in db.entries(pid, "asset", conn) if a.get("catalog") == iid), None
+            (a for a in db.entries(pid, "asset", conn) if a.get("catalog") == iid
+             and a.get("catalogRevision") == revision), None
         )
     if existing and (db.folder(pid) / existing["file"]).is_file():
         return existing
@@ -160,6 +162,8 @@ def use(pid: str, iid: str):
     target = aid + Path(path).suffix.lower()
     shutil.copyfile(path, base / target)
     asset = dict(id=aid, file=target, type=item["type"], name=item["name"], catalog=iid)
+    if revision:
+        asset["catalogRevision"] = revision
     if item["type"] == "video":
         asset["duration"] = item.get("duration") or media.probe(base / target)["duration"]
     with db.tx(True) as conn:

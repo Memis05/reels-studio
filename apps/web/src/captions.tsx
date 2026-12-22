@@ -29,7 +29,7 @@ const base = { ...CAPTION_DEFAULTS, x: 0.06, w: 0.88, align: 'center', bold: tru
 
 export const PRESETS: { name: string; hint: string; style: Dict }[] = [
   {
-    name: 'CaptionForge karaoke',
+    name: 'Studio karaoke',
     hint: 'Blinker · riječ po riječ · zeleni highlight',
     style: {
       ...base, font: 'Blinker', size: 72, color: '#ffffff', highlight: '#128c7d',
@@ -404,7 +404,7 @@ function Sample({ style, only, short }: { style: Dict; only?: boolean; short?: b
 
 export function fontOptions(p: any): string[][] {
   return [
-    ['Blinker', 'Blinker (CaptionForge)'],
+    ['Blinker', 'Blinker Bold'],
     ['Arial', 'Arial'],
     ['Georgia', 'Georgia'],
     ...p.asset.filter((a: Dict) => a.type === 'font').map((a: Dict) => [a.id, a.name]),
