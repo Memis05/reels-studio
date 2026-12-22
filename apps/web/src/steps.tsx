@@ -24,10 +24,10 @@ import { api, root, useAction } from './api'
 import { diff } from './diff'
 import { ModelPicker, globalLabel, useCodexModels } from './aimodel'
 import { Disclosure, InfoTip } from './infotip'
+import { Range, RangeFields } from './timerange'
 
 type Dict = Record<string, any>
 type Report = (s: string) => void
-export type Range = { start: number; end: number } | null
 
 export function fmt(t: number, ms = false) {
   const v = Math.max(0, t || 0)
@@ -179,45 +179,6 @@ function Segmented<T extends string>({
   )
 }
 
-function RangeFields({
-  range,
-  setRange,
-  duration,
-  timeline = true,
-}: {
-  range: Range
-  setRange: (r: Range) => void
-  duration: number
-  timeline?: boolean
-}) {
-  const r = range ?? { start: 0, end: Math.min(duration, 60) }
-  return (
-    <div className="pe-range">
-      {(['start', 'end'] as const).map((k) => (
-        <label key={k}>
-          <span>{k === 'start' ? 'Od (s)' : 'Do (s)'}</span>
-          <input
-            type="number"
-            step="0.5"
-            min={0}
-            max={duration}
-            value={Math.round(r[k] * 100) / 100}
-            onChange={(e) => {
-              const v = Math.max(0, Math.min(duration, +e.target.value))
-              const next = { ...r, [k]: v }
-              if (next.end > next.start) setRange(next)
-            }}
-          />
-        </label>
-      ))}
-      <small>
-        {fmt(r.start)} – {fmt(r.end)}
-        {timeline && ' · povucite rubove plavog raspona na timeline-u'}
-      </small>
-    </div>
-  )
-}
-
 function useAiModel(p: any, report: Report) {
   const q = useCodexModels()
   const act = useAction(report)
@@ -250,6 +211,7 @@ export function GeneratePanel({
   rows,
   range,
   setRange,
+  time,
   report,
   showCaptions,
 }: {
@@ -258,6 +220,7 @@ export function GeneratePanel({
   rows: { start: number; end: number }[]
   range: Range
   setRange: (r: Range) => void
+  time: number
   report: Report
   showCaptions: () => void
 }) {
@@ -359,7 +322,7 @@ export function GeneratePanel({
           ]}
           onChange={(v) => setRange(v === 'all' ? null : { start: 0, end: Math.min(duration, 60) })}
         />
-        {range && <RangeFields range={range} setRange={setRange} duration={duration} />}
+        {range && <RangeFields range={range} setRange={setRange} duration={duration} time={time} />}
       </Section>
       <Disclosure title="Napredno">
         <label className="pe-field">
@@ -416,6 +379,7 @@ export function AiPanel({
   rows,
   range,
   setRange,
+  time,
   selected,
   report,
   flush,
@@ -426,6 +390,7 @@ export function AiPanel({
   rows: { id: number; start: number; end: number; text: string }[]
   range: Range
   setRange: (r: Range) => void
+  time: number
   selected: number | null
   report: Report
   flush: () => Promise<boolean>
@@ -435,6 +400,13 @@ export function AiPanel({
   const codex = useCodex()
   const { picker } = useAiModel(p, report)
   const [scope, setScope] = useState<'all' | 'range' | 'selected'>('all')
+  // A range set or removed on the timeline is also the choice of what to send.
+  const shown = React.useRef(range)
+  useEffect(() => {
+    if (shown.current === range) return
+    shown.current = range
+    setScope((v) => (range ? 'range' : v === 'range' ? 'all' : v))
+  }, [range])
   const [consent, setConsent] = useState(false)
   const [picked, setPicked] = useState<Set<number>>(() => new Set(selected != null ? [selected] : []))
   const [query, setQuery] = useState('')
@@ -482,7 +454,7 @@ export function AiPanel({
             if (v === 'range' && !range) setRange({ start: 0, end: Math.min(duration, 60) })
           }}
         />
-        {scope === 'range' && <RangeFields range={range} setRange={setRange} duration={duration} />}
+        {scope === 'range' && <RangeFields range={range} setRange={setRange} duration={duration} time={time} />}
         {scope === 'selected' && (
           <CaptionPicker
             rows={rows}
@@ -756,7 +728,7 @@ export function HighlightsPanel({
       <ThoughtFeed job={job} title="Tražim najbolje dijelove" />
       <Section title="Ručni reels" hint="Upišite početak i kraj raspona i napravite reels bez AI prijedloga.">
         {range ? (
-          <RangeFields range={range} setRange={setRange} duration={duration} timeline={false} />
+          <RangeFields range={range} setRange={setRange} duration={duration} />
         ) : (
           <button
             className="pe-ghost"

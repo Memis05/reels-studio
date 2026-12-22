@@ -9,6 +9,7 @@ Svaki red navodi gdje se funkcija provjerava. Rezultati zavise od lokalnog okru≈
 | Formati, zvuk i kompatibilne kopije | `apps/api/tests/test_formats.py`, `apps/api/tests/test_compatibility.py` |
 | Izbor GPU ili CPU dekodera za pregled | `apps/api/tests/test_stream.py`, `apps/web/tests/decoder.mjs` |
 | Transkripcija i SRT | `apps/api/tests/test_speech.py`, `apps/web/tests/asr-desktop.mjs` |
+| Unos raspona i desni klik na timeline-u | `apps/web/tests/windows-smoke.mjs`, `apps/web/tests/asr-desktop.mjs` |
 | AI prijedlozi i obrada titlova | `apps/api/tests/test_analysis.py`, `apps/api/tests/test_workflow_steps.py` |
 | Biblioteka, kadar, slojevi i titlovi | `apps/api/tests/test_reels.py`, `apps/api/tests/test_timeline.py`, `apps/web/tests/windows-smoke.mjs` |
 | CPU, AMD AMF, red poslova i oporavak | `apps/api/tests/test_render.py`, `apps/web/tests/render-recovery.mjs` |

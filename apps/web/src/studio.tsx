@@ -46,7 +46,8 @@ import {
 import { api, root, source } from './api'
 import { Player } from './player'
 import { useRenderQuality } from './encoder'
-import { AiPanel, GeneratePanel, HighlightsPanel, Proposal, PublishPanel, Range } from './steps'
+import { AiPanel, GeneratePanel, HighlightsPanel, Proposal, PublishPanel } from './steps'
+import { clock, Edge, GAP, moveEdge, Range, RangeMenu } from './timerange'
 import {
   CAPTION_DEFAULTS,
   CaptionStyleEditor,
@@ -1134,6 +1135,7 @@ function StudioEditor({
                 rows={rows}
                 range={range}
                 setRange={setRange}
+                time={time}
                 report={report}
                 showCaptions={() => setTab('captions')}
               />
@@ -1165,6 +1167,7 @@ function StudioEditor({
                 rows={rows}
                 range={range}
                 setRange={setRange}
+                time={time}
                 selected={target}
                 report={report}
                 flush={flushRows}
@@ -1239,6 +1242,15 @@ function StudioEditor({
         playing={playing}
         range={!rclip && (tab === 'generate' || tab === 'ai' || tab === 'highlights') ? range : null}
         setRange={setRange}
+        markRange={
+          rclip
+            ? undefined
+            : (r) => {
+                setRange(r)
+                // The range is used and shown in steps 1 and 3; elsewhere it starts step 1.
+                if (tab !== 'ai') setTab('generate')
+              }
+        }
         marks={proposals}
         focus={focus}
         reel={
@@ -1961,6 +1973,7 @@ function Timeline({
   playing,
   range,
   setRange,
+  markRange,
   marks,
   focus,
   reel,
@@ -1973,6 +1986,8 @@ function Timeline({
 }: {
   range: Range
   setRange: (r: Range) => void
+  /** Set the range from the right-click menu; without it there is no menu. */
+  markRange?: (r: Range) => void
   marks: Map<number, Dict>
   p: any
   rows: Seg[]
@@ -2141,8 +2156,8 @@ function Timeline({
     if (!d) return
     const dt = (e.clientX - d.x0) / pps
     let { start, end } = d.r
-    if (d.kind === 'l') start = Math.max(0, Math.min(end - 1, start + dt))
-    else if (d.kind === 'r') end = Math.min(duration, Math.max(start + 1, end + dt))
+    if (d.kind === 'l') start = Math.max(0, Math.min(end - GAP, start + dt))
+    else if (d.kind === 'r') end = Math.min(duration, Math.max(start + GAP, end + dt))
     else {
       const len = end - start
       start = Math.max(0, Math.min(duration - len, start + dt))
@@ -2150,6 +2165,8 @@ function Timeline({
     }
     setRange({ start: round3(start), end: round3(end) })
   }
+  const [menu, setMenu] = useState<{ x: number; y: number; t: number } | null>(null)
+  const nextEdge = useRef<Edge>('start')
 
   /* Reel: trim/slide the reel range and move/trim its layers. */
   const rc = reel?.clip
@@ -2289,7 +2306,17 @@ function Timeline({
           ref={scroller}
           onScroll={(e) => setScrollX((e.target as HTMLElement).scrollLeft)}
         >
-          <div className="cs-inner" style={{ width: width + 2 * pad }}>
+          <div
+            className="cs-inner"
+            style={{ width: width + 2 * pad }}
+            // Only the main button seeks and drags; the right one opens the range menu.
+            onPointerDownCapture={(e) => e.button !== 0 && e.stopPropagation()}
+            onContextMenu={(e) => {
+              if (!markRange) return
+              e.preventDefault()
+              setMenu({ x: e.clientX, y: e.clientY, t: fromEvent(e) })
+            }}
+          >
             <div
               className="cs-ruler"
               onPointerDown={(e) => {
@@ -2486,11 +2513,12 @@ function Timeline({
               >
                 <i className="l" aria-label="Početak raspona" onPointerDown={(e) => rangeDown(e, 'l')} />
                 <span>
-                  {stamp(range.start, false)} – {stamp(range.end, false)}
+                  {clock(range.start)} – {clock(range.end)}
                 </span>
                 <i className="r" aria-label="Kraj raspona" onPointerDown={(e) => rangeDown(e, 'r')} />
               </div>
             )}
+            {menu && <div className="pe-menu-mark" style={{ left: pad + menu.t * pps }} />}
             <div className="cs-playhead" style={{ left: pad + time * pps }}>
               <i />
               <em className="pe-pill">
@@ -2500,6 +2528,22 @@ function Timeline({
           </div>
         </div>
       </div>
+      {menu && markRange && (
+        <RangeMenu
+          at={menu}
+          range={range}
+          next={nextEdge.current}
+          set={(edge) => {
+            nextEdge.current = edge === 'start' ? 'end' : 'start'
+            markRange(moveEdge(range, edge, menu.t, duration))
+          }}
+          clear={() => {
+            nextEdge.current = 'start'
+            setRange(null)
+          }}
+          close={() => setMenu(null)}
+        />
+      )}
     </section>
   )
 }

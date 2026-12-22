@@ -96,6 +96,15 @@ try {
     await page.mouse.up()
   }
   const label = (name) => page.getByLabel(name, { exact: true })
+  // Range edges are typed as minutes, seconds and milliseconds, then confirmed with Enter.
+  const setTime = async (edge, m, s, ms = 0) => {
+    await label(edge+' · minute').fill(String(m))
+    await label(edge+' · sekunde').fill(String(s))
+    await label(edge+' · milisekunde').fill(String(ms))
+    await label(edge+' · milisekunde').press('Enter')
+  }
+  const readTime = async (edge) => Number(await label(edge+' · minute').inputValue())*60+
+    Number(await label(edge+' · sekunde').inputValue())+Number(await label(edge+' · milisekunde').inputValue())/1000
   // Rail buttons toggle their panel; open it only if it is not open yet.
   const step = async (name) => {
     if ((await btn(name).getAttribute('aria-pressed')) !== 'true') await btn(name).click()
@@ -182,19 +191,87 @@ try {
   await expect(page.locator('.pe-range-box')).toBeVisible()
   if(process.env.TRIM_CASES){
     const range = page.locator('.pe-range-box')
-    const input = page.locator('.pe-range input')
-    await input.first().fill('1')
-    await input.last().fill('2')
+    await setTime('Od',0,1)
+    await setTime('Do',0,2)
     await dragX(label('Početak raspona'),-40)
-    await expect.poll(async()=>Number(await input.first().inputValue())).toBeLessThan(1)
+    await expect.poll(()=>readTime('Od')).toBeLessThan(1)
     await dragX(label('Kraj raspona'),40)
-    await expect.poll(async()=>Number(await input.last().inputValue())).toBeGreaterThan(2)
-    const before=Number(await input.first().inputValue())
+    await expect.poll(()=>readTime('Do')).toBeGreaterThan(2)
+    const before=await readTime('Od')
     await dragX(range,30)
-    await expect.poll(async()=>Number(await input.first().inputValue())).toBeGreaterThan(before)
+    await expect.poll(()=>readTime('Od')).toBeGreaterThan(before)
     await page.getByRole('radio',{name:'Cijeli video'}).click()
     await expect(range).toHaveCount(0)
     console.log('PASS range handles and move')
+  }
+  {
+    // The test storage has no model; report one as ready so the generate button can be checked.
+    await page.route('**/api/system',async(route)=>{
+      const response=await route.fetch(), body=await response.json()
+      await route.fulfill({response,json:{...body,profiles:body.profiles.map(m=>({...m,available:true}))}})
+    })
+    await page.reload()
+    await page.getByRole('radio',{name:'Odabrani raspon'}).click()
+    // Later than the current end, so the end moves along and both edges can be typed in any order.
+    await setTime('Do',0,2,500)
+    await setTime('Od',0,3,250)
+    expect([await readTime('Od'),await readTime('Do')]).toEqual([3.25,5.75])
+    await setTime('Do',0,90)
+    expect(await readTime('Do')).toBeLessThan(7.2)
+    // Typing moves through the parts; leaving the field confirms it.
+    await label('Od · minute').click()
+    await page.keyboard.type('0001125')
+    await label('Od · milisekunde').blur()
+    expect(await readTime('Od')).toBe(1.125)
+    await label('Od · sekunde').press('ArrowUp')
+    expect(await readTime('Od')).toBe(2.125)
+    await page.getByRole('radio',{name:'Cijeli video'}).click()
+
+    // Right click on the timeline sets the start, then the end, and offers the expected edge first.
+    const item=(name)=>page.getByRole('menuitem',{name,exact:true})
+    const film=page.locator('.cs-track.film')
+    const rightClick=async(dx)=>{
+      const head=await page.locator('.cs-playhead').boundingBox(), track=await film.boundingBox()
+      await page.mouse.click(head.x+dx,track.y+track.height/2,{button:'right'})
+    }
+    const playhead=await page.locator('.cs-playhead .pe-pill').innerText()
+    await rightClick(20)
+    await expect(item('Postavi raspon od')).toBeFocused()
+    await item('Postavi raspon od').click()
+    await expect(page.getByRole('radio',{name:'Odabrani raspon'})).toHaveAttribute('aria-checked','true')
+    const from=await readTime('Od')
+    expect(from).toBeGreaterThan(0)
+    await rightClick(50)
+    await expect(item('Postavi raspon do')).toBeFocused()
+    if(process.env.SHOT)await page.screenshot({path:process.env.SHOT,animations:'disabled'})
+    await item('Postavi raspon do').click()
+    expect(await readTime('Od')).toBe(from)
+    expect((await readTime('Do'))/from).toBeCloseTo(50/20,0)
+    expect(await page.locator('.cs-playhead .pe-pill').innerText()).toBe(playhead)
+    const wanted=[await readTime('Od'),await readTime('Do')]
+    await rightClick(30)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    // The request carries exactly the range on screen. It is answered here, so no model runs.
+    let sent
+    await page.route(/\/speech(\/transcribe)?$/,async(route)=>{
+      sent=route.request().postDataJSON()
+      await route.fulfill({json:{id:'qa'}})
+    })
+    await btn('Generiši titlove').click()
+    await expect.poll(()=>sent&&[sent.range_start,sent.range_end]).toEqual(wanted)
+    await page.unroute(/\/speech(\/transcribe)?$/)
+    // From another step the menu opens step 1; removing the range returns to the whole video.
+    await step('2 · Titlovi')
+    await rightClick(20)
+    await item('Postavi raspon od').click()
+    await expect(page.locator('.pe-range')).toBeVisible()
+    await rightClick(20)
+    await item('Ukloni raspon').click()
+    await expect(page.getByRole('radio',{name:'Cijeli video'})).toHaveAttribute('aria-checked','true')
+    await page.unrouteAll({behavior:'wait'})
+    await page.reload()
+    console.log('PASS typed range, timeline range menu and generate request')
   }
   await step('Postavke titlova')
   await page.getByRole('tab', { name: 'SRT' }).click()
@@ -365,11 +442,11 @@ with db.tx(True) as c:
       await choice.click()
       await expect(choice).toHaveAttribute('aria-checked','true')
     }
-    if(await label('Do (s)').count())await page.getByText('Poništi',{exact:true}).click()
+    if(await label('Do · sekunde').count())await page.getByText('Poništi',{exact:true}).click()
     await btn('Označi raspon').click()
-    await label('Do (s)').fill('3')
-    await label('Od (s)').fill('1')
-    await expect(label('Od (s)')).toHaveValue('1')
+    await setTime('Do',0,3)
+    await setTime('Od',0,1)
+    expect(await readTime('Od')).toBe(1)
     await page.getByText('Poništi',{exact:true}).click()
     await expect(btn('Označi raspon')).toBeVisible()
     console.log('PASS lengths and manual range cancel')
@@ -967,7 +1044,7 @@ with db.tx(True) as c:
     console.log('PASS layer handles move and keyboard delete')
     await btn('Nazad na highlights').click()
     if(await btn('Označi raspon').count())await btn('Označi raspon').click()
-    await label('Do (s)').fill('2')
+    await setTime('Do',0,2)
     await btn('Napravi reels od raspona').click()
     await expect(label('Kraj reelsa (s)')).toHaveValue('2')
     const exportRequest = page.waitForRequest(r=>r.url().endsWith('/render') && r.method()==='POST')

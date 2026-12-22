@@ -2,7 +2,7 @@
 
 Otvorite **Projekti**, kreirajte projekat i odaberite snimak. U editoru su koraci dostupni u bočnom meniju.
 
-1. **Titlovi.** Izaberite jezik, raspon i lokalni model ili uvezite SRT. Za provjeru modela koristite kraći dio snimka.
+1. **Titlovi.** Izaberite jezik, raspon i lokalni model ili uvezite SRT. Za provjeru modela koristite kraći dio snimka. Raspon upišite u poljima **Od** i **Do** (minute, sekunde i milisekunde) ili desnim klikom na timeline izaberite **Postavi raspon od**, pa **Postavi raspon do**.
 2. **Uređivanje.** Klikom na segment pomjerate reprodukciju do odgovarajućeg dijela. Ispravite riječi, podijelite ili spojite segmente i podesite vrijeme. Provjerite stil titlova na stvarnom kadru.
 3. **AI dorada.** Po želji izaberite segmente za doradu, pregledajte tekst koji se šalje i odobrite zahtjev. Svaku predloženu izmjenu možete prihvatiti ili odbaciti. Izbor modela na projektu ima prednost nad globalnim postavkama. [Detalji obrade](ai-prompts.md).
 4. **Highlights i reels.** Označite raspon ručno ili pregledajte AI prijedloge. Podesite granice, format i kadar isječka. U biblioteci izaberite intro, outro ili sliku. Dodajte tekst i gradijent te na vremenskoj liniji provjerite prikaz slojeva.

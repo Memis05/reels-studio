@@ -51,3 +51,11 @@ Forma za novi projekat se skuplja kada se pomakne iznad vrha, a širi se tek kad
 Neki HEVC snimci, na primjer s Samsung telefona, na kartici AMD Radeon RX 5700 XT prikazuju zelene mrlje, a drugi HEVC snimci na istoj kartici rade ispravno. Aplikacija zato pri otvaranju projekta provjerava stvarni prikaz. Ako se kadrovi s GPU-a ne podudaraju s CPU referencom, pregled odmah prelazi na CPU dekodiranje kroz lokalni HLS. Ne čeka se konverzija cijelog snimka. Provjera se ponavlja pri svakom pokretanju, pa vrijedi i nakon promjene drajvera ili kartice. Izvoz i dalje čita original i dekodira ga na procesoru. Pregled snimaka većih od 1920 px u ovom režimu je smanjen.
 
 Na stvarnom snimku od 8 GB prvi dio je spreman za oko 1,2 sekunde na početku, u sredini i pri kraju. Broj kadra poslije premotavanja je tačan. Prošlo je 60 Windows API testova, a dva mrežna testa su preskočena. Prošli su i produkcijski build, `decoder.mjs` sa sintetičkim i stvarnim snimkom, `formats.mjs`, `updates.mjs` i Windows smoke test. Smoke test je prošao i s HEVC snimkom prisiljenim na CPU pregled. Instaler nije ponovo izrađen u ovoj provjeri.
+
+## Tačan raspon za titlove
+
+Polja **Od** i **Do** primaju minute, sekunde i milisekunde. Potvrđuju se tasterom Enter ili izlaskom iz polja. Strelice gore i dolje mijenjaju vrijednost, a može se zalijepiti i vrijeme kao `01:23.456`. Dugme pored polja uzima poziciju playheada. Ako se jedna granica pomjeri preko druge, druga se pomjera s njom, pa redoslijed unosa nije bitan. Najkraći raspon je 0,1 s.
+
+Desni klik na timeline otvara meni sa stavkama **Postavi raspon od**, **Postavi raspon do** i **Ukloni raspon**. Meni prvo označava granicu koja je sljedeća na redu. Iz ostalih koraka postavljanje raspona otvara korak 1, a u koraku 3 bira raspon za AI doradu. Desni klik više ne pomjera playhead ni titlove. U reels editoru meni nije dostupan.
+
+Prošlo je 60 Windows API testova, a dva mrežna testa su preskočena. Prošli su i produkcijski build, Windows smoke test u osnovnom i proširenom režimu (`TRIM_CASES`, `PUBLISH_CASES`) te lokalna transkripcija raspona u Electronu (`asr-desktop.mjs`). Instaler nije ponovo izrađen u ovoj provjeri.
