@@ -206,3 +206,8 @@ Dodatni lokalni QA 0.1.10 uključuje deset izvoza, prekid zasebnog radnika i lok
 - AMD AMF sada nudi Optimizovano kao zadani izvoz s VBR ciljem 5586 kbit/s i AAC 256 kbit/s. Visoki ostaje dostupan s CQP 10/12. CPU je i dalje početni enkoder. Izbor se provjerava pri učitavanju i promjeni enkodera.
 - output/0117-publish.log potvrđuje ručni Visoki i tri optimizovana izvoza kroz direktni i grupni tok. output/0117-amf-sync.log potvrđuje sva četiri profila, ponavljanje prekinutog posla i A/V odstupanje do 19 ms. API 50 prošlo, 2 mrežna preskočena. Produkcijski build, web editor, 15 instaliranih grupa i dodatni AMF test prošli. Windows 461/468, pet kontrola verzija titlova neizvršeno, monitor i potpisana nadogradnja blokirani.
 - NSIS 0.1.17 u output/distribution. Probna instalacija uklonjena, testni izvor očuvan. Nema objave. Ponavljanje i ograničenja u docs/qa/QA_REPORT.md.
+
+### 0.1.18 · potvrda automatskog izbora
+
+- Novi korisnički profil na RX 5700 XT automatski koristi AMD AMF i Optimizovano. Ručni izbor CPU-a ostaje sačuvan. output/0118-publish.log potvrđuje direktni i grupni izvoz, 0118-amf-sync.log sva četiri AMF profila, 0118-render-recovery.log tri CPU izvoza. Simulirani nedostupan uređaj i drajver te stvarno ponavljanje kodiranja na x264 nakon namjerno izazvane greške potvrđeni u apps/api/tests/test_render.py.
+- API 52 prošlo, dva mrežna testa preskočena. Build, web i svih 15 instaliranih Windows grupa prošli. Matrica 462/469 s ranijih sedam otvorenih stavki. Uklonjena probna instalacija, potvrđen testni izvor. Lokalni nepotpisani instalacijski paket ostaje u output/distribution. Detalji u docs/qa/QA_REPORT.md.

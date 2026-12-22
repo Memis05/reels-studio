@@ -113,7 +113,7 @@ try {
   const diagnostic = page.waitForResponse(r=>r.url().endsWith('/api/system/gpu'),{timeout:65000})
   await btn('Sistem').click()
   const hw = await (await diagnostic).json()
-  await expect(page.getByText(/Izvoz H.264: CPU/)).toBeVisible()
+  await expect(page.getByText(hw.encoders.h264_amf ? /Izvoz H.264: AMD AMF/ : /Izvoz H.264: CPU/)).toBeVisible()
   for (const name of hw.adapters) await expect(page.getByText(name,{exact:false}).first()).toBeVisible()
   const encoder = label('Video enkoder')
   const setEncoder = async choice => {
@@ -123,13 +123,14 @@ try {
     await expect(encoder).toHaveValue(choice)
     await expect(encoder).toBeEnabled()
   }
-  await expect(encoder).toHaveValue('cpu')
+  await expect(encoder).toHaveValue('auto')
   if(process.env.AMF_CASE){
     expect(hw.encoders.h264_amf).toBe(true)
     await setEncoder('amf')
     await expect(page.getByText(/Izvoz H.264: AMD AMF/)).toBeVisible()
+    await setEncoder('auto')
     console.log('PASS AMD AMF preference and detected device')
-  }
+  } else if (hw.encoders.h264_amf) await setEncoder('cpu')
   if(desktop){
     const display=await desktop.app.evaluate(({app})=>app.getGPUFeatureStatus())
     const bridge=await page.evaluate(()=>window.studioDesktop.graphics())
@@ -757,13 +758,13 @@ with db.tx(True) as c:
     .toBe(1920)
   if(process.env.AMF_CASE){
     await expect(page.locator('.pe-render').first()).toContainText('AMD AMF')
-    await expect(encoder).toHaveValue('amf')
+    await expect(encoder).toHaveValue('auto')
     const profile = page.locator('.pe-panel select').first()
     await expect(profile).toHaveValue('optimized')
     await setEncoder('cpu')
     await expect(profile).toHaveValue('high')
     await expect(profile.locator('option[value=optimized]')).toHaveCount(0)
-    await setEncoder('amf')
+    await setEncoder('auto')
     await expect(profile).toHaveValue('optimized')
     await profile.selectOption('high')
     console.log('PASS publish encoder CPU and AMD AMF selection')

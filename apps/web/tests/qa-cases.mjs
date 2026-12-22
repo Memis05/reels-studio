@@ -47,8 +47,8 @@ export const checks = [
   [
     'publish',
     'PASS AMF persisted through reload, direct reel and batch',
-    'Selected AMD in System, switched to CPU and back in Publish, completed preview, individual high and optimized direct and batch AMF exports, restored CPU',
-    'steps-ef52045636-1 encoder-1be2e9272c-1 encoder-a9f3d8ab10-1 encoder-b514646342-1',
+    'Automatic detected AMD, tested manual AMD, switched to CPU and back to automatic in Publish, completed preview, individual high and optimized direct and batch AMF exports, restored CPU',
+    'steps-ef52045636-1 encoder-1be2e9272c-1 encoder-3ff266aa6e-1 encoder-a9f3d8ab10-1 encoder-b514646342-1',
   ],
   [
     'provider-controls',

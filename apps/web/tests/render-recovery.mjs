@@ -65,13 +65,19 @@ try {
   const pid = await app.evaluate(() => process.pid)
   mainPid = pid
   const btn = (name) => page.getByRole('button', { name, exact: true })
-  if (process.env.AMF_SYNC) {
+  {
     await btn('Postavke').click()
     await btn('Sistem').click()
     const encoder=page.getByLabel('Video enkoder',{exact:true})
-    await expect(encoder.locator('option[value="amf"]')).toBeEnabled({timeout:60000})
-    await encoder.selectOption('amf')
-    await expect(page.getByText(/Izvoz H.264: AMD AMF/)).toBeVisible()
+    await expect(encoder).toBeEnabled({timeout:60000})
+    await expect(encoder).toHaveValue('auto')
+    if (process.env.AMF_SYNC) {
+      await expect(page.getByText(/Izvoz H.264: AMD AMF/)).toBeVisible({timeout:60000})
+    } else {
+      await encoder.selectOption('cpu')
+      await expect(encoder).toHaveValue('cpu')
+      await expect(page.getByText(/Izvoz H.264: CPU/)).toBeVisible({timeout:60000})
+    }
     await btn('Nazad na početnu').first().click()
   }
   const title = 'Provjera radnika'
@@ -165,6 +171,7 @@ raise RuntimeError('No active render worker')
       .toBe('done')
     const project = await detail()
     expect(project.export).toHaveLength(i)
+    if (!process.env.AMF_SYNC) expect(project.export.find(e=>e.id===current).encoder).toBe('cpu')
     if (process.env.AMF_SYNC) {
       const item=project.export.find(e=>e.id===current)
       expect(item.encoder).toBe('amf')

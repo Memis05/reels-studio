@@ -28,12 +28,14 @@ def schedule(pid: str, body: Batch):
     if not body.confirm:
         raise ValueError("Potvrdite renderovanje odabranih isječaka.")
     # Freeze the preference for the whole batch, including retries.
-    encoder = settings.EncoderChoice.model_validate(settings.load()).encoder
-    if encoder == "amf":
-        settings.require_amf()
-    elif body.quality == "optimized":
-        raise ValueError("Optimizovani profil zahtijeva AMD AMF.")
+    selected = settings.get_settings()
+    encoder = selected["encoder"]
+    automatic = selected["encoder_mode"] == "auto"
     quality = body.quality or ("optimized" if encoder == "amf" and not body.preview else "standard")
+    if encoder == "cpu" and quality == "optimized":
+        if selected["encoder_mode"] == "cpu":
+            raise ValueError("Optimizovani profil zahtijeva AMD AMF.")
+        quality = "high"
     with db.tx(True) as conn:
         clips = {v["id"]: v for v in db.entries(pid, "clip", conn)}
         ids = list(dict.fromkeys(body.ids))
@@ -51,7 +53,8 @@ def schedule(pid: str, body: Batch):
                     conn,
                     pid,
                     "preview" if body.preview else "render",
-                    {"clip": c, "rows": snapshot, "quality": quality, "encoder": encoder},
+                    {"clip": c, "rows": snapshot, "quality": quality, "encoder": encoder,
+                     "automatic": automatic},
                 )
             )
         return {"jobs": ids_out}
@@ -278,55 +281,64 @@ def perform(jid, pid, kind, args):
         else:
             graph += "[out]"
         encoder = args.get("encoder", "cpu")
-        options = video_options(encoder, args["quality"])
-        if "-b:v" in options:
-            label = "AMD AMF · VBR " + options[options.index("-b:v") + 1]
-        elif encoder == "amf":
-            label = "AMD AMF · QP " + options[options.index("-qp_p") + 1]
-        else:
-            label = "CPU x264 · CRF " + options[options.index("-crf") + 1]
-        log(jid, f"H.264 · {width}×{height} · {fps:.3f} fps · {label} · jedan prolaz")
-        command += [
-            "-filter_complex",
-            graph,
-            "-map",
-            "[out]",
-            "-map",
-            sound,
-            *([] if sound == "[sound]" else ["-af", "apad"]),
-            "-t",
-            str(total),
-            *options,
-            "-c:a",
-            "aac",
-            "-b:a",
-            "256k" if args["quality"] in ("optimized", "high") else "192k",
-            "-movflags",
-            "+faststart",
-            "-progress",
-            "pipe:1",
-            str(work / "result.mp4"),
-        ]
-        with (work / "error.txt").open("wb") as errors:
-            process = subprocess.Popen(
-                command,
-                stdout=subprocess.PIPE,
-                stderr=errors,
-                text=True,
-                encoding="ascii",
-                errors="replace",
-            )
-            for line in process.stdout:
-                if line.startswith("out_time_us="):
-                    try:
-                        progress = min(
-                            0.99, 0.15 + 0.84 * int(line.split("=")[1]) / 1e6 / total
-                        )
-                    except ValueError:
-                        continue
-                    log(jid, "FFmpeg " + str(round(progress * 100)) + "%", progress)
-            code = process.wait()
-        if code:
+        quality = args["quality"]
+        while True:
+            options = video_options(encoder, quality)
+            if "-b:v" in options:
+                label = "AMD AMF · VBR " + options[options.index("-b:v") + 1]
+            elif encoder == "amf":
+                label = "AMD AMF · QP " + options[options.index("-qp_p") + 1]
+            else:
+                label = "CPU x264 · CRF " + options[options.index("-crf") + 1]
+            log(jid, f"H.264 · {width}×{height} · {fps:.3f} fps · {label} · jedan prolaz")
+            attempt = command + [
+                "-filter_complex",
+                graph,
+                "-map",
+                "[out]",
+                "-map",
+                sound,
+                *([] if sound == "[sound]" else ["-af", "apad"]),
+                "-t",
+                str(total),
+                *options,
+                "-c:a",
+                "aac",
+                "-b:a",
+                "256k" if quality in ("optimized", "high") else "192k",
+                "-movflags",
+                "+faststart",
+                "-progress",
+                "pipe:1",
+                str(work / "result.mp4"),
+            ]
+            with (work / "error.txt").open("wb") as errors:
+                process = subprocess.Popen(
+                    attempt,
+                    stdout=subprocess.PIPE,
+                    stderr=errors,
+                    text=True,
+                    encoding="ascii",
+                    errors="replace",
+                )
+                for line in process.stdout:
+                    if line.startswith("out_time_us="):
+                        try:
+                            progress = min(
+                                0.99, 0.15 + 0.84 * int(line.split("=")[1]) / 1e6 / total
+                            )
+                        except ValueError:
+                            continue
+                        log(jid, "FFmpeg " + str(round(progress * 100)) + "%", progress)
+                code = process.wait()
+            if not code:
+                break
+            if encoder == "amf" and args.get("automatic"):
+                log(jid, "AMD AMF nije uspio. Automatski prelazak na CPU x264.")
+                encoder = "cpu"
+                if quality == "optimized":
+                    quality = "high"
+                continue
             detail = (work / "error.txt").read_text("utf-8", errors="replace")[-1400:]
             if encoder == "amf":
                 raise ValueError(
@@ -359,7 +371,7 @@ def perform(jid, pid, kind, args):
                 clip=c["id"],
                 title=c["title"],
                 kind=kind,
-                quality=args["quality"],
+                quality=quality,
                 encoder=encoder,
                 file=jid + ".mp4",
                 path=str(output / (jid + ".mp4")),

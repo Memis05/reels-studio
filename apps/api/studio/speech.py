@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -135,25 +136,55 @@ def windows_adapters():
     return names
 
 
+_probe_lock = threading.Lock()
+
+
+def display_adapters():
+    try:
+        return windows_adapters()
+    except (ImportError, OSError):
+        return []
+
+
+@lru_cache(maxsize=1)
+def _probe_amf():
+    from .render import video_options
+    if not any("amd" in name.lower() or "radeon" in name.lower() for name in display_adapters()):
+        return False
+    try:
+        probe_encoder(video_options("amf", "optimized"))
+        return True
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def amf_available():
+    # Settings and diagnostics may arrive together on first launch.
+    with _probe_lock:
+        return _probe_amf()
+
+
+def probe_encoder(options):
+    media.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i",
+               "testsrc2=s=640x360:r=25", "-frames:v", "4", "-an",
+               *options, "-f", "null", "-"], 15)
+
+
 @router.get("/api/system/gpu")
 @lru_cache(maxsize=1)
 def gpu_diagnostics():
     # Run only on the system settings page. Encoder listings alone say
     # nothing about driver support. Exercise real frames without media files.
-    adapters = windows_adapters()
+    adapters = display_adapters()
     detected = " ".join(adapters).lower()
     checks = {}
-    for vendor, encoder in (("amd", "h264_amf"), ("nvidia", "h264_nvenc"), ("intel", "h264_qsv")):
+    if "amd" in detected or "radeon" in detected:
+        checks["h264_amf"] = amf_available()
+    for vendor, encoder in (("nvidia", "h264_nvenc"), ("intel", "h264_qsv")):
         if vendor not in detected:
             continue
         try:
-            options = ["-c:v", encoder]
-            if encoder == "h264_amf":
-                from .render import video_options
-                options = video_options("amf", "optimized")
-            media.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i",
-                       "testsrc2=s=640x360:r=25", "-frames:v", "4", "-an",
-                       *options, "-f", "null", "-"], 15)
+            probe_encoder(["-c:v", encoder])
             checks[encoder] = True
         except (ValueError, OSError, subprocess.TimeoutExpired):
             checks[encoder] = False

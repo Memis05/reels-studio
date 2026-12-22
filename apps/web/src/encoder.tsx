@@ -3,7 +3,7 @@ import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/
 import { api } from './api'
 import { desktop } from './desktop'
 
-type Choice = { encoder: 'cpu' | 'amf' }
+type Choice = { encoder: 'cpu' | 'amf'; encoder_mode: 'auto' | 'cpu' | 'amf' }
 const key = ['video-encoder']
 
 export function useGpu() {
@@ -58,12 +58,13 @@ export function EncoderSelect() {
   return (
     <div>
       <select aria-label="Video enkoder" disabled={!selected.data || save.isPending}
-        value={selected.data?.encoder ?? 'cpu'} onChange={e => save.mutate(e.target.value)}>
+        value={selected.data?.encoder_mode ?? 'auto'} onChange={e => save.mutate(e.target.value)}>
+        <option value="auto">Automatski · {selected.data?.encoder === 'amf' ? 'AMD AMF' : selected.data ? 'CPU' : '…'}</option>
         <option value="cpu">CPU · x264</option>
         <option value="amf" disabled={!amf}>GPU · AMD AMF{amf ? '' : unavailable ? ' (nedostupan)' : ' (provjera…)'}</option>
       </select>
       {(selected.error || save.error) && <small role="alert">{String(selected.error || save.error)}</small>}
-      {unavailable && selected.data?.encoder === 'amf' && <small role="alert">AMF nije dostupan. Odaberite CPU.</small>}
+      {selected.data?.encoder_mode === 'amf' && selected.data.encoder === 'cpu' && <small role="alert">AMF nije dostupan. Koristi se CPU.</small>}
     </div>
   )
 }

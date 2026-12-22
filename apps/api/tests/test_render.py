@@ -172,13 +172,15 @@ def test_layer_cache_preserves_caption_gaps_and_timed_end(tmp_path, client, proj
 def test_encoder_preference_and_batch_snapshot(client, project, monkeypatch, tmp_path):
     from studio import render, settings, speech
     monkeypatch.setattr(settings, "FILE", tmp_path / "settings.json")
-    monkeypatch.setattr(speech, "gpu_diagnostics", lambda: {"encoders": {"h264_amf": False}})
+    monkeypatch.setattr(speech, "amf_available", lambda: False)
     url = "/api/settings/encoder"
     assert client.get("/api/settings").json()["encoder"] == "cpu"
     assert client.put(url, json={"encoder": "custom"}).status_code == 422
     assert client.put(url, json={"encoder": "amf"}).status_code == 400
-    assert settings.load()["encoder"] == "cpu"
-    monkeypatch.setattr(speech, "gpu_diagnostics", lambda: {"encoders": {"h264_amf": True}})
+    assert settings.load()["encoder"] == "auto"
+    monkeypatch.setattr(speech, "amf_available", lambda: True)
+    assert settings.get_settings()["encoder"] == "amf"
+    assert settings.get_settings()["encoder_mode"] == "auto"
     assert client.put(url, json={"encoder": "amf"}).is_success
     client.put("/api/settings", json={"codex_effort": "medium"}).raise_for_status()
     assert settings.load()["encoder"] == "amf"
@@ -194,9 +196,12 @@ def test_encoder_preference_and_batch_snapshot(client, project, monkeypatch, tmp
     captured.clear()
     body = {**default, "quality": "high"}
     client.post(project + "/render", json=body).raise_for_status()
-    monkeypatch.setattr(speech, "gpu_diagnostics", lambda: {"encoders": {}})
-    assert client.post(project + "/render", json=body).status_code == 400
+    monkeypatch.setattr(speech, "amf_available", lambda: False)
+    assert settings.get_settings()["encoder"] == "cpu"
+    assert settings.get_settings()["encoder_mode"] == "amf"
     assert client.put(url, json={"encoder": "cpu"}).is_success
+    monkeypatch.setattr(speech, "amf_available", lambda: True)
+    assert settings.get_settings()["encoder"] == "cpu"
     assert settings.load()["codex_effort"] == "medium"
     client.post(project + "/render", json=body).raise_for_status()
     assert [job["quality"] for job in captured] == ["high"] * 4
@@ -217,3 +222,59 @@ def test_amf_encoder_profiles():
         assert opts[opts.index("-pix_fmt")+1] == "nv12"
         assert int(opts[opts.index("-qp_p")+1]) == qp
         assert int(opts[opts.index("-qp_i")+1]) == qp-2
+
+
+def test_automatic_probe_and_cpu_batch(client, project, monkeypatch, tmp_path):
+    from studio import render, settings, speech
+    monkeypatch.setattr(settings, "FILE", tmp_path / "settings.json")
+    probes = []
+    def unavailable(options):
+        probes.append(options)
+        raise ValueError("driver rejected AMF")
+    monkeypatch.setattr(speech, "probe_encoder", unavailable)
+    monkeypatch.setattr(speech, "windows_adapters", lambda: ["Intel Graphics"])
+    speech._probe_amf.cache_clear()
+    try:
+        assert settings.get_settings()["encoder"] == "cpu"
+        assert not probes
+        speech._probe_amf.cache_clear()
+        monkeypatch.setattr(speech, "windows_adapters", lambda: ["AMD Radeon"])
+        assert settings.get_settings()["encoder"] == "cpu"
+        captured = []
+        def capture(conn, pid, kind, args):
+            captured.append(args)
+            return db.uid()
+        monkeypatch.setattr(render, "enqueue", capture)
+        ids = [client.post(project + "/clips", json={"end": 1}).json()["id"]]
+        client.post(project + "/render", json={"ids": ids, "confirm": True}).raise_for_status()
+        assert captured[0]["encoder"] == "cpu" and captured[0]["quality"] == "standard"
+        assert probes == [render.video_options("amf", "optimized")]
+        speech._probe_amf.cache_clear()
+        monkeypatch.setattr(speech, "probe_encoder", lambda options: None)
+        client.post(project + "/render", json={"ids": ids, "confirm": True}).raise_for_status()
+        assert captured[1]["encoder"] == "amf" and captured[1]["quality"] == "optimized"
+        assert captured[1]["automatic"]
+    finally:
+        speech._probe_amf.cache_clear()
+
+
+def test_automatic_runtime_fallback(client, project, monkeypatch):
+    from studio import render
+    clip = client.post(project + "/clips", json={"end": 1}).json()
+    clip.update(width=270, height=480)
+    args = dict(clip=clip, rows=[], encoder="amf", automatic=True, quality="optimized")
+    popen = render.subprocess.Popen
+    attempted = []
+    def fail_amf(command, *a, **kw):
+        if "h264_amf" in command:
+            attempted.append("amf")
+            command = ["missing_amf" if x == "h264_amf" else x for x in command]
+        elif "libx264" in command:
+            attempted.append("cpu")
+        return popen(command, *a, **kw)
+    monkeypatch.setattr(render.subprocess, "Popen", fail_amf)
+    monkeypatch.setattr(render, "log", lambda *args: None)
+    item = render.perform(db.uid(), project.split("/")[-1], "render", args)[0][1]
+    assert attempted == ["amf", "cpu"]
+    assert item["encoder"] == "cpu" and item["quality"] == "high"
+    assert item["meta"]["audio"]
