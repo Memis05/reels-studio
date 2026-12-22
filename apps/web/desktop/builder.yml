@@ -8,13 +8,17 @@ asar: true
 files:
   - "*.cjs"
   - "release.json"
+  - "icons/icon.png"
+  - "icons/icon.ico"
 extraResources:
   - from: ../../../output/desktop/runtime
     to: runtime
 win:
   target: nsis
-  icon: icon.ico
+  icon: icons/icon.ico
 nsis:
+  installerIcon: icons/icon.ico
+  uninstallerIcon: icons/icon.ico
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
@@ -23,7 +27,7 @@ nsis:
   deleteAppDataOnUninstall: false
 mac:
   target: dmg
-  icon: icon.icns
+  icon: icons/icon.icns
   category: public.app-category.video
   hardenedRuntime: true
   entitlements: entitlements.plist

@@ -19,6 +19,7 @@ const source = require('./release.json')
 const { validate, download } = require('./updates.cjs')
 
 const win32 = process.platform === 'win32'
+const icon = path.join(__dirname, 'icons', win32 ? 'icon.ico' : 'icon.png')
 // Keep preview and UI in the same colour space as the reference web build.
 app.commandLine.appendSwitch('force-color-profile','srgb')
 const root = app.isPackaged
@@ -354,6 +355,7 @@ async function start() {
   win = new BrowserWindow({
     ...fit(prefs.bounds),
     backgroundColor: '#101116',
+    icon,
     show: false,
     // The renderer draws its own title bar and window controls.
     frame: false,
@@ -541,7 +543,11 @@ else {
   })
   app
     .whenReady()
-    .then(start)
+    .then(() => {
+      // Packaged macOS builds take the .icns; this covers runs from source.
+      if (!app.isPackaged) app.dock?.setIcon(path.join(__dirname, 'icons', 'icon.png'))
+      return start()
+    })
     .catch((e) => {
       closing = true
       child?.stdin.end()

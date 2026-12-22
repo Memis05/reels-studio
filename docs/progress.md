@@ -31,3 +31,7 @@ Na Windowsu je prošlo 54 API testa. Dva testa koja šalju tekst vanjskom servis
 ## Brisanje projekta
 
 Brisanje više ne vraća grešku 500 kada Windows privremeno drži neki fajl projekta otvorenim. Projekat se odmah uklanja iz baze, a folder se briše s ponovnim pokušajima, i kada sadrži fajlove samo za čitanje. Ako fajl ostane zaključan, brisanje se nastavlja u pozadini. Pri pokretanju aplikacija uklanja foldere projekata koji više ne postoje u bazi. Prošlo je 55 Windows API testa, uključujući test sa zaključanim fajlom. Dva mrežna testa su preskočena. Produkcijski build je prošao.
+
+## Ikonica aplikacije
+
+Aplikacija koristi vlastitu ikonicu umjesto Electronove. Windows instaler, deinstaler, .exe i prozor koriste `icon.ico`, a macOS paket koristi `icon.icns`. Fajlovi su u `apps/web/desktop/icons`. Pri pokretanju iz izvornog koda prozor dobija istu ikonicu, a na macOS-u i Dock. Prošlo je 55 Windows API testa, a dva mrežna testa su preskočena. Produkcijski build i Windows smoke test su prošli. Instaler nije ponovo izrađen u ovoj provjeri.
