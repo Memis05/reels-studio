@@ -11,7 +11,7 @@ export function Titlebar() {
     return desktop.framing(setState)
   }, [])
   React.useEffect(() => {
-    document.documentElement.classList.toggle('framed', !state.fullscreen)
+    document.documentElement.classList.toggle('framed', !!desktop && !state.fullscreen)
   }, [state.fullscreen])
   if (!desktop || state.fullscreen) return null
   const run = (action: 'minimize' | 'maximize' | 'close') =>
