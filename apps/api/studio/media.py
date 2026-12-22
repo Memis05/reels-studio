@@ -74,6 +74,7 @@ def probe(path):
         height=h,
         fps=float(Fraction(fps)) if fps not in ("0/0", "N/A") else 0,
         video=video.get("codec_name"),
+        color_space=video.get("color_space"),
         audio=audio.get("codec_name"),
         bytes=Path(path).stat().st_size,
     )

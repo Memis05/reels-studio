@@ -801,7 +801,7 @@ export function PublishPanel({
   const ids = new Set(reels.map((c) => c.id))
   const renders: Dict[] = [...p.export].filter((e: Dict) => ids.has(e.clip)).reverse()
   const running = jobs.filter((j) => j.kind === 'render' && live(j))
-  const [quality, setQuality] = useState('standard')
+  const [quality, setQuality] = useState('high')
   const render = (ids: string[]) =>
     act(() => api(root(p) + '/render', 'POST', { ids, quality, confirm: true }), 'Generisanje reelsa je pokrenuto.')
   return (

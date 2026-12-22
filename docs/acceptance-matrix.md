@@ -74,3 +74,8 @@
 | 0.1.11 prijava, pristanak i ažuriranja | PASS za simulirane scenarije | output/0111-provider-controls.log i 0111-update-controls.log |
 | 0.1.11 skaliranje i nestanak monitora | Djelimično | Simulacija, output/0111-display-3.log, prethodni GPU zapis opisan u docs/qa/VISUAL_COMPARISON.md |
 | Nedostajući alati pri pokretanju | PASS u nepotpunoj probnoj kopiji | output/0111-missing-2.log |
+
+### Windows 0.1.12 · provjera izvoza
+
+- [Mjerenja kvaliteta i memorije](qa/REELS_QUALITY.md). Testna slika sa slojevima i dva dodatna snimka u profilu Visoki, na istom području bez grafike SSIM 0,934122 → 0,989384. Vrh radnika 822,6 → 432,8 MiB. Veličina 4,66 → 37,95 MB na sintetičkom šumu. Instalirani Python i FFmpeg u output/quality-installed.log. CPU x264, bez tvrdnje o ubrzanju izvoza preko GPU.
+- 47 API testova prošlo uz 2 preskočena mrežna testa i upozorenje Starlette za testni klijent. Produkcijski frontend, web editor i testovi nadogradnji prošli. Instalacija 0.1.11 pa nadogradnja 0.1.12 vratile 0. Potvrđena ranija datoteka i njenih 120593 B u testnom projektu. Poređenje svih 7030 datoteka sa win-unpacked prošlo. U toku je preostali QA instalirane aplikacije.

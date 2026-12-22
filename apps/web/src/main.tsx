@@ -38,6 +38,7 @@ function App() {
   const { projects, folders } = useLibrary()
   const detail = useQuery({
     queryKey: ['project', pid],
+    gcTime: 0,
     queryFn: () => api('/projects/' + pid),
     enabled: !!pid,
   })

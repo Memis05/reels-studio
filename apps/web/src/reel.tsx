@@ -262,6 +262,8 @@ export function ReelStage({
   const clipRef = useRef(clip)
   clipRef.current = clip
   useEffect(() => {
+    const player = video.current
+    if (!player) return
     let frame = 0
     const draw = () => {
       const c = clipRef.current,
@@ -294,11 +296,27 @@ export function ReelStage({
           )
         }
       }
-      frame = requestAnimationFrame(draw)
     }
-    draw()
-    return () => cancelAnimationFrame(frame)
-  }, [video])
+    // Render once for an edit or seek. Decode callbacks avoid redrawing the
+    // same frame at monitor refresh rate while the editor is paused.
+    const next = () => {
+      draw()
+      frame = player.requestVideoFrameCallback(next)
+    }
+    if (typeof player.requestVideoFrameCallback === 'function') next()
+    else {
+      draw()
+      player.addEventListener('timeupdate', draw)
+    }
+    player.addEventListener('seeked', draw)
+    player.addEventListener('loadeddata', draw)
+    return () => {
+      if (frame) player.cancelVideoFrameCallback(frame)
+      player.removeEventListener('timeupdate', draw)
+      player.removeEventListener('seeked', draw)
+      player.removeEventListener('loadeddata', draw)
+    }
+  }, [video, size.w, size.h, W, H, clip.mode, clip.x, clip.y, clip.zoom, clip.background])
 
   // Layers come from the server rasterizer (exactly as in the MP4); captions are drawn live in CSS.
   const [img, setImg] = useState('')
@@ -340,7 +358,7 @@ export function ReelStage({
     return () => {
       clearTimeout(timer)
       abort.abort()
-      if (url) setTimeout(() => URL.revokeObjectURL(url), 1000)
+      if (url) URL.revokeObjectURL(url)
     }
   }, [key, p.asset])
 

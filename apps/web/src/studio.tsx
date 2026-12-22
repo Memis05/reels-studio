@@ -843,7 +843,7 @@ function StudioEditor({
     if (!rclip) return
     if (!(await flushRows()) || !(await reel.flush())) return
     try {
-      await api(root(p) + '/render', 'POST', { ids: [rclip.id], preview, quality: 'standard', confirm: true })
+      await api(root(p) + '/render', 'POST', { ids: [rclip.id], preview, quality: preview ? 'standard' : 'high', confirm: true })
       report(preview ? 'Testni preview reelsa (5 s) je u redu.' : 'Generisanje reelsa je pokrenuto.')
       client.invalidateQueries()
       await closeReel('publish')
@@ -2025,6 +2025,7 @@ function Timeline({
 
   const wave = useQuery({
     queryKey: ['waveform', p.id],
+    gcTime: 0,
     queryFn: () => api('/projects/' + p.id + '/waveform'),
     enabled: !!p.media.audio,
     staleTime: Infinity,

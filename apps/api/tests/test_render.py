@@ -140,3 +140,30 @@ def test_fit_modes_and_presets(client, project):
     for jid in ids:
         assert wait(client, jid, pid)["status"] == "done"
     assert len(client.get(project).json()["export"]) == 2
+
+
+def test_layer_cache_preserves_caption_gaps_and_timed_end(tmp_path, client, project, monkeypatch):
+    from studio import graphics, render
+    clip = client.post(project + "/clips", json={"start": 0, "end": 3}).json()
+    clip.update(width=270, height=480)
+    clip["layers"] = [dict(id="box", type="rect", x=0, y=0, w=1, h=.2,
+                           color="#00ff00", start=0, end=2)]
+    client.put(project + "/clips/" + clip["id"], json=clip).raise_for_status()
+    clip = client.get(project).json()["clip"][0]
+    clip["captions"].update(visible=True, mode="classic")
+    rows = [dict(start=.4, end=.8, text="TEST"), dict(start=1.3, end=1.7, text="ABC")]
+    original = graphics.layers_image
+    calls = []
+    def capture(*args):
+        calls.append(args[-1])
+        return original(*args)
+    monkeypatch.setattr(graphics, "layers_image", capture)
+    track = render.make_track(tmp_path, project.split("/")[-1], clip, rows, {}, 3, lambda *_: None)
+    assert len(calls) == 1
+    files = [line.split("'")[1] for line in track.read_text().splitlines() if line.startswith("file ")]
+    assert files[0] == files[2] == files[4] != files[5]
+    with Image.open(tmp_path / files[0]) as base, Image.open(tmp_path / files[1]) as text:
+        assert base.getpixel((20,20))[1] > 220
+        assert base.getbbox()[3] <= 96 < text.getbbox()[3]
+    with Image.open(tmp_path / files[5]) as empty:
+        assert empty.getbbox() is None

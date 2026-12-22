@@ -184,7 +184,7 @@ def text_tile(size, style, text, fontpath, highlight=None, limit=None):
     return tile
 
 
-def overlay(pid, clip, rows, assets, t):
+def layers_image(pid, clip, assets, t):
     W, H = clip["width"], clip["height"]
     result = Image.new("RGBA", (W, H))
     for l in clip["layers"]:
@@ -218,9 +218,23 @@ def overlay(pid, clip, rows, assets, t):
             x -= (tile.width - size[0]) // 2
             y -= (tile.height - size[1]) // 2
         result.alpha_composite(tile, (x, y))
+    return result
+
+
+def overlay(pid, clip, rows, assets, t):
+    layers = layers_image(pid, clip, assets, t)
     cap = clip["captions"]
     current = caption_at(rows, t + clip["start"], cap) if cap["visible"] else None
+    return caption_image(pid, clip, assets, current, layers, copy=False)
+
+
+def caption_image(pid, clip, assets, current, layers, copy=True):
+    W, H = clip["width"], clip["height"]
+    cap = clip["captions"]
+    result = layers if layers is not None else Image.new("RGBA", (W, H))
     if current:
+        if copy and layers is not None:
+            result = layers.copy()
         size = (
             max(1, round(cap["w"] * W)),
             max(20, round(cap["size"] * 1.5 * (cap["lines"] + 1))),

@@ -175,3 +175,8 @@ Windows x64 0.1.10 je lokalni nepotpisani testni paket. Nadogradnja i deinstalac
 Dodatni lokalni QA 0.1.10 uključuje deset izvoza, prekid zasebnog radnika i lokalni simulirani izvor modela. Puni lokalni pytest sa tri nova testa završio je sa 46 PASS i 2 SKIP. Detalji i ograničenja su u [QA izvještaju](qa/QA_REPORT.md).
 
 0.1.11 ispravlja zastarjeli status nakon brze prijave i čisti otkazane ili odgođene instalere. Windows 11 x64, 15 grupa u jednom prolazu, 456/463 scenarija uključujući 16 sa simuliranim servisima. Dva blokirana i pet izvan aktivnog interfejsa. Detalji su u [QA izvještaju](qa/QA_REPORT.md). Deinstalacija probne kopije sačuvala je raniji projekat. Nema objave.
+
+### Windows 0.1.12 · provjera izvoza
+
+- [Mjerenja kvaliteta i memorije](qa/REELS_QUALITY.md). Testna slika sa slojevima i dva dodatna snimka u profilu Visoki, na istom području bez grafike SSIM 0,934122 → 0,989384. Vrh radnika 822,6 → 432,8 MiB. Veličina 4,66 → 37,95 MB na sintetičkom šumu. Instalirani Python i FFmpeg u output/quality-installed.log. CPU x264, bez tvrdnje o ubrzanju izvoza preko GPU.
+- 47 API testova prošlo uz 2 preskočena mrežna testa i upozorenje Starlette za testni klijent. Produkcijski frontend, web editor i testovi nadogradnji prošli. Instalacija 0.1.11 pa nadogradnja 0.1.12 vratile 0. Potvrđena ranija datoteka i njenih 120593 B u testnom projektu. Poređenje svih 7030 datoteka sa win-unpacked prošlo. U toku je preostali QA instalirane aplikacije.
