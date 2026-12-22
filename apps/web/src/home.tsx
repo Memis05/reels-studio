@@ -366,6 +366,10 @@ export function Home(props: Props) {
           </div>
         )}
       </div>
+      <div className="home-foot" aria-hidden="true">
+        <div className="home-pattern" />
+        <span className="home-mark" />
+      </div>
     </div>
   )
 }

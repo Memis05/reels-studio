@@ -39,3 +39,7 @@ Aplikacija koristi vlastitu ikonicu umjesto Electronove. Windows instaler, deins
 ## Učitavanje u postavkama i sidebar
 
 Vrijednosti koje se još učitavaju u postavkama prikazuju ikonicu koja se okreće umjesto tri tačke. To važi za lokalnu pohranu u profilu, Codex CLI i ChatGPT nalog, GPU, video enkoder te stranice Modeli i Sistem. Dostupni AI modeli dok se učitavaju prikazuju skeleton kartice. Opisi za GPU i video enkoder su uži, pa dropdown i vrijednost imaju više mjesta. Bedž "Lokalni studio" s ikonicom korisnika je uklonjen iz dna sidebara, a na njegovo mjesto je premještena stavka Postavke. Prošlo je 55 Windows API testa, a dva mrežna testa su preskočena. Produkcijski build, Windows smoke test i library smoke test (`DESKTOP=dev`) su prošli.
+
+## Boje i pattern početne stranice
+
+Gradijent na vrhu početne stranice ide od tirkizne (`#118c7d`) do pješčane boje (`#cca771`) i polako se pomjera. Na dnu stranice ista svjetlost prelazi u pattern iz `apps/web/src/assets/pattern.svg`, obojen istim prelazom. U sredini je simbol iz `assets/mark.svg`. Pattern se polako pomjera, a uz smanjeno kretanje u sistemu ostaje miran. Prošlo je 55 Windows API testa, a dva mrežna testa su preskočena. Produkcijski build i library smoke test (`DESKTOP=dev`) su prošli.

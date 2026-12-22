@@ -1,5 +1,6 @@
 /* App shell, sidebar navigation and home page.
-   Palette: neutral graphite surfaces with a blue → copper hero glow. */
+   Palette: neutral graphite surfaces with a teal → sand hero glow
+   and a matching pattern band at the bottom of the home page. */
 :root {
   --app-bg: #1b1c1e;
   --card-bg: #141516;
@@ -12,8 +13,9 @@
   --text-dim: #a3a5ab;
   --text-faint: #75777e;
   --danger: #f2556a;
-  --hero-blue: #3d8ccf;
-  --hero-copper: #c48a62;
+  --hero-blue: #118c7d;
+  --hero-copper: #cca771;
+  --brand-sand: #a8885a;
 }
 html,
 body {
@@ -502,24 +504,89 @@ body {
 /* ---------- Home ---------- */
 .home {
   position: relative;
+  display: flex;
+  flex-direction: column;
   min-height: 100%;
 }
 .home-hero {
   position: absolute;
   inset: 0 0 auto;
-  height: 300px;
+  height: 320px;
   pointer-events: none;
   background:
     radial-gradient(ellipse 58% 95% at 50% 118%, var(--card-bg) 62%, transparent 100%),
     linear-gradient(180deg, transparent 35%, var(--card-bg) 100%),
-    linear-gradient(90deg, var(--hero-blue) 0%, #2c4d66 26%, #50565e 52%, #8a6a5a 76%, var(--hero-copper) 100%);
+    radial-gradient(ellipse 40% 70% at 18% 10%, rgba(64, 214, 190, 0.45), transparent 70%),
+    radial-gradient(ellipse 40% 70% at 84% 0%, rgba(236, 200, 140, 0.4), transparent 70%),
+    linear-gradient(90deg, var(--hero-blue) 0%, #0c5d54 26%, #2f4440 50%, #6e5a3d 74%, var(--hero-copper) 100%);
+  background-size: 100% 100%, 100% 100%, 140% 100%, 140% 100%, 100% 100%;
   opacity: 0.95;
+  animation: hero-drift 18s ease-in-out infinite alternate;
+}
+@keyframes hero-drift {
+  to {
+    background-position: 0 0, 0 0, 60% 0, 40% 0, 0 0;
+  }
 }
 .home-inner {
   position: relative;
+  flex: 1 0 auto;
   width: min(600px, calc(100% - 32px));
   margin: 0 auto;
   padding: 160px 0 48px;
+}
+/* The bottom band answers the hero: the same teal → sand light rises out of
+   the page and turns into the brand pattern, so the page ends on colour too. */
+.home-foot {
+  position: relative;
+  flex: none;
+  height: 340px;
+  margin-top: -60px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.home-foot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 45% 90% at 22% 120%, rgba(17, 140, 125, 0.55), transparent 70%),
+    radial-gradient(ellipse 45% 90% at 80% 120%, rgba(204, 167, 113, 0.45), transparent 70%);
+}
+.home-pattern {
+  --hole: radial-gradient(ellipse 120px 96px at 50% calc(100% - 96px), transparent 35%, #000 100%);
+  --fade: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.25) 40%, #000 100%);
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #1fb5a1 0%, #118c7d 30%, #8f8a64 60%, #cca771 100%);
+  -webkit-mask-image: var(--hole), var(--fade), url('./assets/pattern.svg');
+  mask-image: var(--hole), var(--fade), url('./assets/pattern.svg');
+  -webkit-mask-size: 100% 100%, 100% 100%, 520px auto;
+  mask-size: 100% 100%, 100% 100%, 520px auto;
+  -webkit-mask-repeat: no-repeat, no-repeat, repeat;
+  mask-repeat: no-repeat, no-repeat, repeat;
+  -webkit-mask-position: 0 0, 0 0, 0 100%;
+  mask-position: 0 0, 0 0, 0 100%;
+  -webkit-mask-composite: source-in, source-in;
+  mask-composite: intersect, intersect;
+  opacity: 0.55;
+  animation: pattern-drift 110s linear infinite;
+}
+@keyframes pattern-drift {
+  to {
+    -webkit-mask-position: 0 0, 0 0, 520px 100%;
+    mask-position: 0 0, 0 0, 520px 100%;
+  }
+}
+.home-mark {
+  position: absolute;
+  left: 50%;
+  bottom: 60px;
+  width: 84px;
+  height: 73px;
+  translate: -50% 0;
+  background: url('./assets/mark.svg') center / contain no-repeat;
+  filter: drop-shadow(0 0 16px rgba(17, 140, 125, 0.7)) drop-shadow(0 0 34px rgba(204, 167, 113, 0.35));
 }
 .home-head {
   display: flex;
@@ -924,8 +991,8 @@ body {
   font-size: 12px;
   color: var(--text-faint);
   background:
-    radial-gradient(circle at 30% 20%, rgba(61, 140, 207, 0.18), transparent 60%),
-    radial-gradient(circle at 70% 85%, rgba(196, 138, 98, 0.18), transparent 60%),
+    radial-gradient(circle at 30% 20%, rgba(17, 140, 125, 0.2), transparent 60%),
+    radial-gradient(circle at 70% 85%, rgba(204, 167, 113, 0.18), transparent 60%),
     var(--surface);
 }
 .tile-empty svg {
