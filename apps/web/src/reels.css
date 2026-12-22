@@ -285,7 +285,7 @@
 /* ---------- Preview modal ---------- */
 .pe-modal {
   position: fixed;
-  inset: 0;
+  inset: var(--titlebar-height) 0 0 0;
   z-index: 60;
   display: grid;
   place-items: center;
@@ -300,7 +300,7 @@
 }
 .pe-modal-card {
   width: min(880px, 100%);
-  max-height: calc(100vh - 48px);
+  max-height: calc(var(--app-height) - 48px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto auto auto;
   border-radius: 14px;

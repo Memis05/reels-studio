@@ -355,6 +355,8 @@ async function start() {
     ...fit(prefs.bounds),
     backgroundColor: '#101116',
     show: false,
+    // The renderer draws its own title bar and window controls.
+    frame: false,
     autoHideMenuBar: true,
     webPreferences: {
       sandbox: true,
@@ -422,6 +424,22 @@ async function start() {
     }
     return prefs.folder || app.getPath('downloads')
   })
+  const framed = () => ({
+    maximized: win.isMaximized(),
+    fullscreen: win.isFullScreen(),
+  })
+  bind('window', (action) => {
+    if (action === 'minimize') win.minimize()
+    else if (action === 'maximize')
+      win.isMaximized() ? win.unmaximize() : win.maximize()
+    else if (action === 'close') win.close()
+    return framed()
+  })
+  const framing = () => {
+    if (!win.isDestroyed()) wc.send('window-state', framed())
+  }
+  for (const event of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen'])
+    win.on(event, framing)
   bind('updates', update)
   bind('graphics', () => {
     const status = app.getGPUFeatureStatus()

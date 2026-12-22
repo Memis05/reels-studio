@@ -4,11 +4,14 @@ export type UpdateState = {
   auto: boolean
   manual: boolean
 }
+export type WindowState = { maximized: boolean; fullscreen: boolean }
 declare global {
   interface Window {
     studioDesktop?: {
       graphics(): Promise<{ compositing: string; decoding: string; canvas: string }>
       folder(): Promise<string>
+      window(action: 'state' | 'minimize' | 'maximize' | 'close'): Promise<WindowState>
+      framing(listener: (state: WindowState) => void): () => void
       updates(
         action: 'status' | 'check' | 'toggle' | 'manual' | 'cancel',
       ): Promise<UpdateState>

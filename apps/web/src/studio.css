@@ -11,7 +11,7 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 14px;
-  height: calc(100vh - 32px);
+  height: calc(var(--app-height) - 32px);
   min-height: 640px;
   color: var(--cs-text);
 }
@@ -819,7 +819,7 @@
 
 .shell.studio .notice {
   position: fixed;
-  top: 14px;
+  top: calc(var(--titlebar-height) + 14px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 50;

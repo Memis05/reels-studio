@@ -18,6 +18,7 @@ import './home.css'
 import '@fontsource/outfit/300.css'
 import '@fontsource/outfit/400.css'
 import { desktop, recoveryKey } from './desktop'
+import { Titlebar } from './titlebar'
 
 function App() {
   const [pid, setPid] = useState(location.hash.slice(1)),
@@ -275,6 +276,7 @@ createRoot(document.getElementById('root')!).render(
       })
     }
   >
+    <Titlebar />
     <App />
   </QueryClientProvider>,
 )

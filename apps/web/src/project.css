@@ -2,7 +2,7 @@
    top bar, floating icon rail, centred stage, off-canvas step panel, timeline. */
 
 .project-shell {
-  height: 100vh;
+  height: var(--app-height);
   background: #0b0b0c;
   padding: 12px;
   box-sizing: border-box;
@@ -10,7 +10,7 @@
 }
 .project-shell > .notice {
   position: fixed;
-  top: 14px;
+  top: calc(var(--titlebar-height) + 14px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 80;
@@ -54,7 +54,7 @@
   display: grid;
   grid-template-rows: 56px minmax(0, 1fr) auto;
   gap: 0;
-  height: calc(100vh - 24px);
+  height: calc(var(--app-height) - 24px);
   min-height: 560px;
   background: var(--pe-bg);
   border: 1px solid var(--pe-line);

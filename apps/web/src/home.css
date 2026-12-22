@@ -32,7 +32,7 @@ body {
 .shell {
   display: grid;
   grid-template-columns: 228px minmax(0, 1fr);
-  height: 100vh;
+  height: var(--app-height);
   background: var(--app-bg);
   color: var(--text);
 }
@@ -59,7 +59,7 @@ body {
   padding: 16px 18px;
 }
 .shell.studio .cs {
-  height: calc(100vh - 54px);
+  height: calc(var(--app-height) - 54px);
 }
 .shell > main > header {
   padding-right: 150px;

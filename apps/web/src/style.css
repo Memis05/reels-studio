@@ -17,6 +17,83 @@
 * {
   box-sizing: border-box;
 }
+/* Height left for the app below the custom desktop title bar. */
+:root {
+  --titlebar-height: 0px;
+  --app-height: calc(100vh - var(--titlebar-height));
+}
+html.framed {
+  --titlebar-height: 32px;
+}
+html.framed body {
+  padding-top: var(--titlebar-height);
+}
+.titlebar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--titlebar-height);
+  background: var(--app-bg, #1b1c1e);
+  color: #8e9097;
+  font-size: 12px;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+body:has(.project-shell) .titlebar {
+  background: #0b0b0c;
+}
+.titlebar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 14px;
+  letter-spacing: 0.2px;
+}
+.titlebar-brand svg {
+  width: 14px;
+  height: 14px;
+  color: #b5b7bd;
+}
+.titlebar-controls {
+  display: flex;
+  height: 100%;
+  -webkit-app-region: no-drag;
+}
+.titlebar-controls button {
+  width: 46px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #b5b7bd;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+.titlebar-controls button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+.titlebar-controls button.close:hover {
+  background: #e5484d;
+}
+.titlebar-controls button:focus-visible {
+  outline-offset: -2px;
+}
+.titlebar-controls svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.6;
+}
+.titlebar-controls svg.restore {
+  width: 13px;
+  height: 13px;
+  transform: scaleX(-1);
+}
 body {
   margin: 0;
 }

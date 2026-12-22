@@ -3,6 +3,12 @@ contextBridge.exposeInMainWorld('studioDesktop', {
   graphics: () => ipcRenderer.invoke('graphics'),
   folder: () => ipcRenderer.invoke('folder'),
   updates: (action) => ipcRenderer.invoke('updates', action),
+  window: (action) => ipcRenderer.invoke('window', action),
+  framing(listener) {
+    const handler = (_, state) => listener(state)
+    ipcRenderer.on('window-state', handler)
+    return () => ipcRenderer.removeListener('window-state', handler)
+  },
   subscribe(listener) {
     const handler = (_, command) => listener(command)
     const shortcut = (event) => {
